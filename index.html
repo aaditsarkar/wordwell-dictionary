@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f7f5ef">
+  <meta name="description" content="An installable English dictionary with definitions, synonyms and saved words.">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="./icon-192.png">
+  <link rel="stylesheet" href="./style.css">
+  <title>Wordwell · English Dictionary</title>
+</head>
+<body>
+  <header class="topbar">
+    <div class="nav wrap">
+      <a class="brand" href="#" aria-label="Wordwell home">
+        <svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="11" fill="#184b3d"/><path d="M8 12c5-1 9 0 12 3 3-3 7-4 12-3v15c-5-1-9 0-12 3-3-3-7-4-12-3z" fill="none" stroke="#f7f5ef" stroke-width="1.8" stroke-linejoin="round"/><path d="M20 15v15" stroke="#f7f5ef" stroke-width="1.8"/></svg>
+        <span>Wordwell</span>
+      </a>
+      <nav aria-label="Main navigation">
+        <button id="dictionaryNav" class="navlink active">Dictionary</button>
+        <button id="savedNav" class="navlink">Saved <span id="savedCount" class="count">0</span></button>
+      </nav>
+      <button id="installBtn" class="install"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 17v4h16v-4"/></svg><span>Install app</span></button>
+    </div>
+  </header>
+  <main class="wrap">
+    <section class="hero" aria-labelledby="heroTitle">
+      <div class="hero-copy">
+        <div class="eyebrow"><span class="dash"></span> ENGLISH DICTIONARY</div>
+        <h1 id="heroTitle">A world of words.</h1>
+        <p>Discover definitions, explore synonyms, and build your vocabulary.</p>
+        <div class="search-area">
+          <form id="searchForm" role="search" autocomplete="off">
+            <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg>
+            <input id="searchInput" type="search" placeholder="Search for a word..." aria-label="Search for a word" aria-controls="suggestions" aria-expanded="false">
+            <button class="search-btn" type="submit">Search <span aria-hidden="true">→</span></button>
+          </form>
+          <div id="suggestions" class="suggestions" hidden></div>
+        </div>
+        <div class="search-hint">Try <button data-word="serendipity">serendipity</button>, <button data-word="resilient">resilient</button> or <button data-word="eloquent">eloquent</button></div>
+      </div>
+      <div class="hero-art" aria-hidden="true">
+        <svg viewBox="0 0 320 240">
+          <circle cx="163" cy="120" r="94" fill="#e4eadc"/>
+          <circle cx="163" cy="120" r="80" fill="none" stroke="#c3d1ba" stroke-width="1" stroke-dasharray="3 5"/>
+          <path d="M59 162 154 200 267 155 172 122Z" fill="#b6c8aa" opacity=".5"/>
+          <path d="M58 87 151 116 151 182 58 150Z" fill="#245941" stroke="#184b3d" stroke-width="2" stroke-linejoin="round"/>
+          <path d="m151 116 107-42v67l-107 41z" fill="#386e51" stroke="#184b3d" stroke-width="2" stroke-linejoin="round"/>
+          <path d="M65 78q47-4 86 31v63q-43-27-86-30z" fill="#fff8e8" stroke="#315940" stroke-width="1.8" stroke-linejoin="round"/>
+          <path d="M151 109q43-40 100-44v67q-57 7-100 40z" fill="#f5e9ce" stroke="#315940" stroke-width="1.8" stroke-linejoin="round"/>
+          <path d="M70 85q43 0 75 27m-75-19q43 1 75 27m-75-18q43 2 75 27m-75-18q43 3 75 27m-75-18q43 4 75 27m13-35q38-32 86-39m-86 47q38-31 86-38m-86 47q38-30 86-38m-86 47q38-29 86-38m-86 46q38-28 86-37" fill="none" stroke="#a5a387" stroke-width="1.4" stroke-linecap="round"/>
+          <path d="m218 76 10-3v32l-6-5-5 9z" fill="#bd774c"/>
+          <g fill="#b77a4b"><path d="m78 44 3 9 9 3-9 3-3 9-3-9-9-3 9-3z"/><path d="m258 39 2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/><circle cx="107" cy="33" r="2.5"/><circle cx="274" cy="100" r="2"/></g>
+        </svg>
+      </div>
+    </section>
+    <div class="content-grid">
+      <section id="mainPanel" class="panel entry-panel" aria-live="polite"><p>Loading dictionary…</p></section>
+      <aside class="sidebar">
+        <section class="day-card">
+          <div class="day-label"><span class="sun">✳</span> WORD OF THE DAY</div>
+          <h2 id="dayWord">Serendipity</h2>
+          <p id="dayDef">The occurrence of a fortunate discovery by chance.</p>
+          <button id="dayOpen">Explore word <span aria-hidden="true">→</span></button>
+        </section>
+        <section class="panel browse-card">
+          <div class="section-label">EXPLORE</div>
+          <h2>Browse A–Z</h2>
+          <p>Find words by their first letter.</p>
+          <div id="alphabet" class="alphabet" aria-label="Browse by letter"></div>
+        </section>
+      </aside>
+    </div>
+  </main>
+  <footer class="wrap">Wordwell <span>·</span> English definitions from Princeton WordNet <span>·</span> <a href="./wordnet-license.txt">License</a> <span>·</span> <button id="offlineBtn">Enable offline dictionary</button></footer>
+  <dialog id="installDialog">
+    <div class="dialog-head"><h2>Install Wordwell</h2><button id="closeDialog" aria-label="Close">×</button></div>
+    <p>Keep Wordwell on your home screen or desktop for quick access.</p>
+    <ul><li><strong>iPhone or iPad</strong> — In Safari, tap Share, then Add to Home Screen.</li><li><strong>Android</strong> — In Chrome, open the menu and choose Install app or Add to Home screen.</li><li><strong>Windows or Mac</strong> — In Chrome or Edge, use the install icon in the address bar or the browser’s app menu.</li></ul>
+    <p class="muted">For offline access to all words, select “Enable offline dictionary” in the footer while online.</p>
+  </dialog>
+  <div id="toast" role="status" class="toast" hidden></div>
+  <script src="./app.js" defer></script>
+</body>
+</html>

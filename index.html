@@ -4,6 +4,17 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#f7f5ef">
+  <script>
+    (() => {
+      let choice = 'system';
+      try { choice = localStorage.getItem('wordwell-theme') || 'system'; } catch {}
+      if (!['light','dark','system'].includes(choice)) choice = 'system';
+      const dark = choice === 'dark' || (choice === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
+      document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+      document.documentElement.dataset.themeChoice = choice;
+      document.querySelector('meta[name="theme-color"]').content = dark ? '#14201b' : '#f7f5ef';
+    })();
+  </script>
   <meta name="description" content="An installable English dictionary with definitions, synonyms and saved words.">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icon.svg" type="image/svg+xml">
@@ -22,6 +33,15 @@
         <button id="dictionaryNav" class="navlink active">Dictionary</button>
         <button id="savedNav" class="navlink">Saved <span id="savedCount" class="count">0</span></button>
       </nav>
+      <div class="theme-control">
+        <svg class="theme-icon sun-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/></svg>
+        <svg class="theme-icon moon-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 15.5A9 9 0 0 1 8.5 4 9 9 0 1 0 20 15.5z"/></svg>
+        <select id="themeSelect" aria-label="Color theme" title="Color theme">
+          <option value="system">System</option>
+          <option value="light">Light</option>
+          <option value="dark">Dark</option>
+        </select>
+      </div>
       <button id="installBtn" class="install"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 17v4h16v-4"/></svg><span>Install app</span></button>
     </div>
   </header>

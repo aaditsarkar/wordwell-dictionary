@@ -1,4 +1,21 @@
 const $ = id => document.getElementById(id);
+const colorPreference=matchMedia('(prefers-color-scheme: dark)');
+let themeChoice=document.documentElement.dataset.themeChoice||'system';
+function applyTheme(choice){
+  themeChoice=['light','dark','system'].includes(choice)?choice:'system';
+  const dark=themeChoice==='dark'||(themeChoice==='system'&&colorPreference.matches);
+  document.documentElement.dataset.theme=dark?'dark':'light';
+  document.documentElement.dataset.themeChoice=themeChoice;
+  document.querySelector('meta[name="theme-color"]').content=dark?'#14201b':'#f7f5ef';
+  $('themeSelect').value=themeChoice;
+}
+applyTheme(themeChoice);
+$('themeSelect').addEventListener('change',e=>{
+  applyTheme(e.target.value);
+  try{localStorage.setItem('wordwell-theme',themeChoice)}catch{}
+});
+colorPreference.addEventListener('change',()=>{if(themeChoice==='system')applyTheme('system')});
+window.addEventListener('storage',e=>{if(e.key==='wordwell-theme'||e.key===null)applyTheme(e.newValue||'system')});
 const esc = s => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const icons = {
   bookmark:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z"/></svg>',

@@ -28,6 +28,7 @@ internal sealed class DictionaryStore
 
     public bool Contains(string word) =>
         Array.BinarySearch(index, word, StringComparer.Ordinal) >= 0;
+    public IReadOnlyList<string> Words => index;
 
     public string[] Suggest(string prefix, int limit = 8)
     {

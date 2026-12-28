@@ -11,6 +11,16 @@ internal static class Program
     static void Main(string[] args)
     {
         ApplicationConfiguration.Initialize();
+        if (args.Length == 2 && args[0] == "--render-test")
+        {
+            try
+            {
+                using var full = new FullForm(new DictionaryStore(), new DesktopSettings { Theme = "Dark" });
+                full.RenderPreview(args[1]);
+            }
+            catch (Exception ex) { File.WriteAllText(args[1] + ".error.txt", ex.ToString()); Environment.ExitCode = 1; }
+            return;
+        }
         if (args.Length == 2 && args[0] == "--self-test")
         {
             try
@@ -29,7 +39,13 @@ internal static class Program
                 using var form = new MiniForm(dictionary);
                 _ = form.Handle;
                 bool preview = form.TestLookup();
-                File.WriteAllText(args[1], JsonSerializer.Serialize(new { lookup, suggest, registered, windowsError, fallback, fallbackError, dispatched, preview }));
+                bool expandEvent = form.TestExpand();
+                using var full = new FullForm(dictionary, new DesktopSettings());
+                _ = full.Handle;
+                full.OpenQuery("resilient");
+                bool expanded = full.TestCurrent("resilient");
+                bool navigation = full.TestNavigation();
+                File.WriteAllText(args[1], JsonSerializer.Serialize(new { lookup, suggest, registered, windowsError, fallback, fallbackError, dispatched, preview, expandEvent, expanded, navigation }));
             }
             catch (Exception ex) { File.WriteAllText(args[1], ex.ToString()); Environment.ExitCode = 1; }
             return;
@@ -54,6 +70,9 @@ internal sealed class WordwellContext : ApplicationContext
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     private readonly HotkeyWindow hotkey = new();
     private readonly MiniForm form;
+    private readonly DictionaryStore dictionary;
+    private readonly DesktopSettings settings;
+    private FullForm? fullForm;
     private readonly NotifyIcon tray;
     private readonly ToolStripMenuItem shortcut;
     private readonly ToolStripMenuItem winItem;
@@ -65,7 +84,10 @@ internal sealed class WordwellContext : ApplicationContext
     public WordwellContext()
     {
         icon = Program.LoadIcon();
-        form = new MiniForm(new DictionaryStore()) { Icon = icon };
+        dictionary = new DictionaryStore();
+        settings = DesktopSettings.Load();
+        form = new MiniForm(dictionary, settings) { Icon = icon };
+        form.ExpandRequested += OpenFull;
         using (var key = Registry.CurrentUser.OpenSubKey(SettingsKey))
             windowsKey = !string.Equals(key?.GetValue("Shortcut") as string, "Ctrl", StringComparison.Ordinal);
         bool registered = hotkey.Register(windowsKey);
@@ -73,6 +95,7 @@ internal sealed class WordwellContext : ApplicationContext
         if (!registered && windowsKey) { windowsKey = false; registered = hotkey.Register(false); usedFallback = registered; }
         hotkey.Pressed += () => form.Toggle();
         var menu = new ContextMenuStrip();
+        menu.Items.Add("Open Wordwell", null, (_, _) => OpenFull(""));
         menu.Items.Add("Open quick search", null, (_, _) => form.Toggle());
         shortcut = new ToolStripMenuItem("Keyboard shortcut");
         winItem = new ToolStripMenuItem("Win + Alt + W", null, (_, _) => ChangeShortcut(true));
@@ -85,7 +108,7 @@ internal sealed class WordwellContext : ApplicationContext
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Exit Wordwell", null, (_, _) => ExitThread());
         tray = new NotifyIcon { Icon = icon, Text = "Wordwell", ContextMenuStrip = menu, Visible = true };
-        tray.DoubleClick += (_, _) => form.Toggle();
+        tray.DoubleClick += (_, _) => OpenFull("");
         UpdateShortcut(registered);
         tray.ShowBalloonTip(5000, "Wordwell quick search",
             usedFallback ? "Win + Alt + W is in use. Press Ctrl + Alt + W instead." :
@@ -94,6 +117,18 @@ internal sealed class WordwellContext : ApplicationContext
     }
 
     private string ShortcutText => windowsKey ? "Win + Alt + W" : "Ctrl + Alt + W";
+    private void OpenFull(string query)
+    {
+        if (fullForm == null || fullForm.IsDisposed)
+        {
+            fullForm = new FullForm(dictionary, settings) { Icon = icon };
+            fullForm.QuickRequested += () => form.Toggle();
+        }
+        fullForm.Show();
+        if (fullForm.WindowState == FormWindowState.Minimized) fullForm.WindowState = FormWindowState.Normal;
+        fullForm.OpenQuery(query);
+        fullForm.Activate();
+    }
     private void UpdateShortcut(bool registered)
     {
         winItem.Checked = registered && windowsKey;
@@ -140,6 +175,7 @@ internal sealed class WordwellContext : ApplicationContext
         tray.Visible = false;
         tray.ContextMenuStrip?.Dispose();
         tray.Dispose();
+        fullForm?.Dispose();
         form.Dispose();
         icon.Dispose();
         base.ExitThreadCore();

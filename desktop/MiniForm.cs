@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Microsoft.Win32;
 
 namespace WordwellDesktop;
@@ -6,21 +5,24 @@ namespace WordwellDesktop;
 internal sealed class MiniForm : Form
 {
     private readonly DictionaryStore dictionary;
+    private readonly DesktopSettings settings;
     private readonly TableLayoutPanel layout = new();
     private readonly TextBox search = new();
     private readonly ListBox suggestions = new();
     private readonly RichTextBox result = new();
     private readonly Label brand = new();
-    private readonly Button close = new(), copy = new(), full = new();
+    private readonly ActionButton close = new(), copy = new(), full = new();
     private readonly System.Windows.Forms.Timer preview = new() { Interval = 180 };
     private readonly Panel header = new(), actions = new();
     private IntPtr previous;
     private bool choosing, hiding, dark;
     private string displayed = "", shortcut = "Win + Alt + W";
+    public event Action<string>? ExpandRequested;
 
-    public MiniForm(DictionaryStore dictionary)
+    public MiniForm(DictionaryStore dictionary, DesktopSettings? settings = null)
     {
         this.dictionary = dictionary;
+        this.settings = settings ?? DesktopSettings.Load();
         Text = "Wordwell quick search";
         FormBorderStyle = FormBorderStyle.None;
         ShowInTaskbar = false;
@@ -56,7 +58,22 @@ internal sealed class MiniForm : Form
         close.AccessibleName = "Close quick search";
         close.Click += (_, _) => HidePopup(true);
         header.Controls.Add(close);
-        header.Resize += (_, _) => close.Left = header.ClientSize.Width - close.Width;
+        full.Text = "Expand ↗";
+        full.Font = new Font("Segoe UI", 9);
+        full.Size = new Size(78, 28);
+        full.AccessibleName = "Expand to full Wordwell app";
+        full.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+        full.Location = new Point(310, 0);
+        full.Click += (_, _) => {
+            string query = search.Text.Trim().ToLowerInvariant();
+            HidePopup(false);
+            ExpandRequested?.Invoke(query);
+        };
+        header.Controls.Add(full);
+        header.Resize += (_, _) => {
+            close.Left = header.ClientSize.Width - close.Width;
+            full.Left = close.Left - full.Width - 7;
+        };
         layout.Controls.Add(header, 0, 0);
 
         search.Dock = DockStyle.Fill;
@@ -85,20 +102,12 @@ internal sealed class MiniForm : Form
 
         actions.Dock = DockStyle.Fill;
         copy.Text = "Copy definition";
-        full.Text = "Open full entry ↗";
-        foreach (var b in new[] { copy, full })
-        {
-            b.FlatStyle = FlatStyle.Flat;
-            b.Font = new Font("Segoe UI", 9);
-            b.AutoSize = true;
-            b.Height = 29;
-            b.Top = 5;
-            actions.Controls.Add(b);
-        }
+        copy.Font = new Font("Segoe UI", 9);
+        copy.Size = new Size(112, 29);
+        copy.Top = 5;
+        actions.Controls.Add(copy);
         copy.Left = 0;
-        full.Left = 125;
         copy.Click += (_, _) => CopyDefinition();
-        full.Click += (_, _) => OpenFull();
         layout.Controls.Add(actions, 0, 4);
         preview.Tick += (_, _) => {
             preview.Stop();
@@ -122,14 +131,19 @@ internal sealed class MiniForm : Form
         return displayed == "eloquent" && result.Text.Contains("adjective") && copy.Enabled;
     }
 
+    internal bool TestExpand()
+    {
+        string? opened = null;
+        void Capture(string query) => opened = query;
+        ExpandRequested += Capture;
+        full.TestClick();
+        ExpandRequested -= Capture;
+        return opened == "eloquent";
+    }
+
     private void ApplyColors()
     {
-        try
-        {
-            using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
-            dark = key?.GetValue("AppsUseLightTheme") is int value && value == 0;
-        }
-        catch { dark = false; }
+        dark = settings.IsDark();
         Color bg = ColorTranslator.FromHtml(dark ? "#1d2b23" : "#fffefa");
         Color fg = ColorTranslator.FromHtml(dark ? "#e5eadc" : "#20342b");
         Color accent = ColorTranslator.FromHtml(dark ? "#a9d5ad" : "#184b3d");
@@ -146,7 +160,15 @@ internal sealed class MiniForm : Form
             b.FlatStyle = FlatStyle.Flat;
             b.FlatAppearance.BorderColor = ColorTranslator.FromHtml(dark ? "#506354" : "#dedfd3");
         }
-        close.FlatAppearance.BorderSize = 0;
+        foreach (var b in new[] { close, copy, full })
+        {
+            b.ButtonFill = bg;
+            b.ButtonInk = fg;
+            b.DisabledInk = ColorTranslator.FromHtml(dark ? "#a9b7a9" : "#647168");
+            b.ButtonBorder = ColorTranslator.FromHtml(dark ? "#506354" : "#dedfd3");
+            b.Invalidate();
+        }
+        close.BorderVisible = false;
     }
 
     private void ShowHint()
@@ -155,7 +177,8 @@ internal sealed class MiniForm : Form
         result.SelectionColor = ForeColor;
         result.SelectionFont = new Font("Segoe UI", 11);
         result.AppendText("\nType a word to search the dictionary.\n\nPress Enter to open a result or Esc to return to your work.\n\nShortcut  ·  " + shortcut);
-        copy.Enabled = full.Enabled = false;
+        copy.Enabled = false;
+        full.Enabled = true;
     }
 
     private void SetSuggestions(string[] words)
@@ -230,7 +253,7 @@ internal sealed class MiniForm : Form
         }
         result.SelectionStart = 0;
         result.ScrollToCaret();
-        copy.Enabled = full.Enabled = displayed.Length > 0;
+        copy.Enabled = displayed.Length > 0;
     }
 
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
@@ -296,18 +319,6 @@ internal sealed class MiniForm : Form
             timer.Start();
         }
         catch { copy.Text = "Copy failed"; }
-    }
-
-    private void OpenFull()
-    {
-        if (displayed.Length == 0) return;
-        try
-        {
-            Process.Start(new ProcessStartInfo("https://aaditsarkar.github.io/wordwell-dictionary/#word=" +
-                Uri.EscapeDataString(displayed)) { UseShellExecute = true });
-            HidePopup(false);
-        }
-        catch { MessageBox.Show("Could not open the browser.", "Wordwell"); }
     }
 
     protected override void Dispose(bool disposing)

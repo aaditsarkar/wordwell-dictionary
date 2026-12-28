@@ -85,6 +85,13 @@ h1{font-family:var(--serif);font-size:clamp(46px,6vw,78px);letter-spacing:-.065e
 .browse-card{padding:20px 22px}
 .browse-card h2{font-family:var(--serif);font-weight:500;font-size:27px;letter-spacing:-1px;margin:3px 0}
 .browse-card p,.muted{color:var(--muted);font-size:14px}
+.desktop-card{padding:20px 22px}
+.desktop-card h2{font-family:var(--serif);font-size:27px;font-weight:500;letter-spacing:-1px;margin:3px 0}
+.desktop-card p{font-size:14px;color:var(--muted)}
+.desktop-card kbd{font-family:var(--sans);font-size:12px;border:1px solid var(--line);border-radius:4px;padding:1px 4px;background:var(--soft);color:var(--green)}
+.download-links{display:grid;gap:8px;margin:16px 0}
+.download-links a{display:block;border:1px solid var(--line);border-radius:8px;background:var(--soft);padding:10px 13px;text-decoration:none;font-weight:600}
+#desktopDialog .muted{margin-top:10px}
 .alphabet{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;margin-top:14px}
 .alphabet button{border:1px solid var(--line);border-radius:6px;background:#fafaf3;color:var(--green);padding:0;height:30px;font-size:13px;font-weight:600}
 footer{padding:27px 0 32px;color:var(--muted);font-size:12px}

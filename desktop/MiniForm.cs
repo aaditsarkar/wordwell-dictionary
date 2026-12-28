@@ -1,0 +1,318 @@
+using System.Diagnostics;
+using Microsoft.Win32;
+
+namespace WordwellDesktop;
+
+internal sealed class MiniForm : Form
+{
+    private readonly DictionaryStore dictionary;
+    private readonly TableLayoutPanel layout = new();
+    private readonly TextBox search = new();
+    private readonly ListBox suggestions = new();
+    private readonly RichTextBox result = new();
+    private readonly Label brand = new();
+    private readonly Button close = new(), copy = new(), full = new();
+    private readonly System.Windows.Forms.Timer preview = new() { Interval = 180 };
+    private readonly Panel header = new(), actions = new();
+    private IntPtr previous;
+    private bool choosing, hiding, dark;
+    private string displayed = "", shortcut = "Win + Alt + W";
+
+    public MiniForm(DictionaryStore dictionary)
+    {
+        this.dictionary = dictionary;
+        Text = "Wordwell quick search";
+        FormBorderStyle = FormBorderStyle.None;
+        ShowInTaskbar = false;
+        TopMost = true;
+        StartPosition = FormStartPosition.Manual;
+        AutoScaleMode = AutoScaleMode.Dpi;
+        ClientSize = new Size(440, 390);
+        Padding = new Padding(15);
+        KeyPreview = true;
+
+        layout.Dock = DockStyle.Fill;
+        layout.ColumnCount = 1;
+        layout.RowCount = 5;
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 0));
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
+        Controls.Add(layout);
+
+        header.Dock = DockStyle.Fill;
+        brand.Text = "Wordwell";
+        brand.Font = new Font("Georgia", 17, FontStyle.Bold);
+        brand.AutoSize = true;
+        brand.Location = new Point(1, 0);
+        header.Controls.Add(brand);
+        close.Text = "×";
+        close.Font = new Font("Segoe UI", 15);
+        close.Size = new Size(30, 29);
+        close.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+        close.Location = new Point(400, 0);
+        close.AccessibleName = "Close quick search";
+        close.Click += (_, _) => HidePopup(true);
+        header.Controls.Add(close);
+        header.Resize += (_, _) => close.Left = header.ClientSize.Width - close.Width;
+        layout.Controls.Add(header, 0, 0);
+
+        search.Dock = DockStyle.Fill;
+        search.Font = new Font("Segoe UI", 13);
+        search.BorderStyle = BorderStyle.FixedSingle;
+        search.PlaceholderText = "Search a word…";
+        search.AccessibleName = "Search dictionary";
+        search.TextChanged += (_, _) => SearchChanged();
+        layout.Controls.Add(search, 0, 1);
+
+        suggestions.Dock = DockStyle.Fill;
+        suggestions.BorderStyle = BorderStyle.FixedSingle;
+        suggestions.Font = new Font("Segoe UI", 11);
+        suggestions.IntegralHeight = false;
+        suggestions.AccessibleName = "Suggested words";
+        suggestions.MouseClick += (_, _) => { if (suggestions.SelectedItem is string word) Choose(word); };
+        layout.Controls.Add(suggestions, 0, 2);
+
+        result.Dock = DockStyle.Fill;
+        result.BorderStyle = BorderStyle.None;
+        result.ReadOnly = true;
+        result.DetectUrls = false;
+        result.Font = new Font("Segoe UI", 11);
+        result.TabStop = false;
+        layout.Controls.Add(result, 0, 3);
+
+        actions.Dock = DockStyle.Fill;
+        copy.Text = "Copy definition";
+        full.Text = "Open full entry ↗";
+        foreach (var b in new[] { copy, full })
+        {
+            b.FlatStyle = FlatStyle.Flat;
+            b.Font = new Font("Segoe UI", 9);
+            b.AutoSize = true;
+            b.Height = 29;
+            b.Top = 5;
+            actions.Controls.Add(b);
+        }
+        copy.Left = 0;
+        full.Left = 125;
+        copy.Click += (_, _) => CopyDefinition();
+        full.Click += (_, _) => OpenFull();
+        layout.Controls.Add(actions, 0, 4);
+        preview.Tick += (_, _) => {
+            preview.Stop();
+            string word = search.Text.Trim().ToLowerInvariant();
+            if (dictionary.Contains(word)) Display(word);
+        };
+        Deactivate += (_, _) => {
+            if (Visible && !hiding && IsHandleCreated)
+                BeginInvoke(() => { if (Visible && !ContainsFocus && !hiding) HidePopup(false); });
+        };
+        ApplyColors();
+        ShowHint();
+    }
+
+    public void SetShortcut(string text) { shortcut = text; if (displayed.Length == 0) ShowHint(); }
+
+    internal bool TestLookup()
+    {
+        search.Text = "eloquent";
+        Choose("eloquent");
+        return displayed == "eloquent" && result.Text.Contains("adjective") && copy.Enabled;
+    }
+
+    private void ApplyColors()
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+            dark = key?.GetValue("AppsUseLightTheme") is int value && value == 0;
+        }
+        catch { dark = false; }
+        Color bg = ColorTranslator.FromHtml(dark ? "#1d2b23" : "#fffefa");
+        Color fg = ColorTranslator.FromHtml(dark ? "#e5eadc" : "#20342b");
+        Color accent = ColorTranslator.FromHtml(dark ? "#a9d5ad" : "#184b3d");
+        BackColor = bg;
+        ForeColor = fg;
+        brand.ForeColor = accent;
+        foreach (Control c in new Control[] { layout, header, actions, search, suggestions, result, close, copy, full })
+        {
+            c.BackColor = bg;
+            c.ForeColor = fg;
+        }
+        foreach (Button b in new[] { close, copy, full })
+        {
+            b.FlatStyle = FlatStyle.Flat;
+            b.FlatAppearance.BorderColor = ColorTranslator.FromHtml(dark ? "#506354" : "#dedfd3");
+        }
+        close.FlatAppearance.BorderSize = 0;
+    }
+
+    private void ShowHint()
+    {
+        result.Clear();
+        result.SelectionColor = ForeColor;
+        result.SelectionFont = new Font("Segoe UI", 11);
+        result.AppendText("\nType a word to search the dictionary.\n\nPress Enter to open a result or Esc to return to your work.\n\nShortcut  ·  " + shortcut);
+        copy.Enabled = full.Enabled = false;
+    }
+
+    private void SetSuggestions(string[] words)
+    {
+        suggestions.BeginUpdate();
+        suggestions.Items.Clear();
+        suggestions.Items.AddRange(words);
+        if (words.Length > 0) suggestions.SelectedIndex = 0;
+        suggestions.EndUpdate();
+        layout.RowStyles[2].Height = words.Length > 0 ? Math.Min(5, words.Length) * 22 + 4 : 0;
+    }
+
+    private void SearchChanged()
+    {
+        if (choosing) return;
+        preview.Stop();
+        string query = search.Text.Trim().ToLowerInvariant();
+        SetSuggestions(dictionary.Suggest(query));
+        displayed = "";
+        ShowHint();
+        if (query.Length > 0) preview.Start();
+    }
+
+    private void Choose(string word)
+    {
+        choosing = true;
+        search.Text = word;
+        search.SelectionStart = search.TextLength;
+        choosing = false;
+        preview.Stop();
+        SetSuggestions([]);
+        Display(word);
+        search.Focus();
+    }
+
+    private void Display(string word)
+    {
+        var senses = dictionary.Lookup(word);
+        displayed = senses.Length > 0 ? word : "";
+        result.Clear();
+        result.SelectionColor = ForeColor;
+        result.SelectionFont = new Font("Georgia", 20, FontStyle.Regular);
+        result.AppendText(word + "\n");
+        if (senses.Length == 0)
+        {
+            result.SelectionFont = new Font("Segoe UI", 11);
+            result.AppendText("No exact match. Try another spelling.");
+        }
+        else
+        {
+            for (int i = 0; i < Math.Min(senses.Length, 4); i++)
+            {
+                var s = senses[i];
+                result.SelectionColor = dark ? Color.LightGreen : ColorTranslator.FromHtml("#184b3d");
+                result.SelectionFont = new Font("Georgia", 11, FontStyle.Italic);
+                result.AppendText("\n" + s.Part + " · " + (i + 1) + "\n");
+                result.SelectionColor = ForeColor;
+                result.SelectionFont = new Font("Segoe UI", 11);
+                result.AppendText(s.Definition + "\n");
+                if (s.Examples.Length > 0)
+                {
+                    result.SelectionFont = new Font("Georgia", 10, FontStyle.Italic);
+                    result.AppendText("“" + s.Examples[0] + "”\n");
+                }
+            }
+            var related = senses.SelectMany(s => s.Synonyms).Distinct().Take(6).ToArray();
+            if (related.Length > 0)
+            {
+                result.SelectionFont = new Font("Segoe UI", 10);
+                result.AppendText("\nRelated: " + string.Join(", ", related));
+            }
+        }
+        result.SelectionStart = 0;
+        result.ScrollToCaret();
+        copy.Enabled = full.Enabled = displayed.Length > 0;
+    }
+
+    protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+    {
+        if (keyData == Keys.Escape) { HidePopup(true); return true; }
+        if (keyData == Keys.Enter)
+        {
+            string query = search.Text.Trim().ToLowerInvariant();
+            if (dictionary.Contains(query)) Choose(query);
+            else if (suggestions.SelectedItem is string word) Choose(word);
+            else if (query.Length > 0) { SetSuggestions([]); Display(query); }
+            return true;
+        }
+        if ((keyData == Keys.Down || keyData == Keys.Up) && suggestions.Items.Count > 0)
+        {
+            int delta = keyData == Keys.Down ? 1 : -1;
+            suggestions.SelectedIndex = Math.Clamp(suggestions.SelectedIndex + delta, 0, suggestions.Items.Count - 1);
+            return true;
+        }
+        return base.ProcessCmdKey(ref msg, keyData);
+    }
+
+    public void Toggle()
+    {
+        if (Visible) HidePopup(true);
+        else
+        {
+            previous = Native.GetForegroundWindow();
+            ApplyColors();
+            if (displayed.Length == 0) ShowHint();
+            var screen = previous != IntPtr.Zero ? Screen.FromHandle(previous) : Screen.FromPoint(Cursor.Position);
+            var area = screen.WorkingArea;
+            Location = new Point(area.Left + (area.Width - Width) / 2, area.Top + Math.Max(12, (area.Height - Height) / 3));
+            Show();
+            Native.SetForegroundWindow(Handle);
+            Activate();
+            search.Focus();
+            search.SelectAll();
+        }
+    }
+
+    private void HidePopup(bool restore)
+    {
+        if (hiding) return;
+        hiding = true;
+        preview.Stop();
+        SetSuggestions([]);
+        Hide();
+        if (restore && previous != IntPtr.Zero && Native.IsWindow(previous)) Native.SetForegroundWindow(previous);
+        hiding = false;
+    }
+
+    private void CopyDefinition()
+    {
+        if (displayed.Length == 0) return;
+        try
+        {
+            var s = dictionary.Lookup(displayed)[0];
+            Clipboard.SetText(displayed + " (" + s.Part + ") — " + s.Definition);
+            copy.Text = "Copied";
+            var timer = new System.Windows.Forms.Timer { Interval = 1500 };
+            timer.Tick += (_, _) => { copy.Text = "Copy definition"; timer.Dispose(); };
+            timer.Start();
+        }
+        catch { copy.Text = "Copy failed"; }
+    }
+
+    private void OpenFull()
+    {
+        if (displayed.Length == 0) return;
+        try
+        {
+            Process.Start(new ProcessStartInfo("https://aaditsarkar.github.io/wordwell-dictionary/#word=" +
+                Uri.EscapeDataString(displayed)) { UseShellExecute = true });
+            HidePopup(false);
+        }
+        catch { MessageBox.Show("Could not open the browser.", "Wordwell"); }
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) preview.Dispose();
+        base.Dispose(disposing);
+    }
+}

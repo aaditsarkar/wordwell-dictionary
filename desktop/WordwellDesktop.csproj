@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>Wordwell</AssemblyName>
+    <RootNamespace>WordwellDesktop</RootNamespace>
+    <Version>1.0.0</Version>
+    <ApplicationIcon>wordwell.ico</ApplicationIcon>
+    <PublishSingleFile>true</PublishSingleFile>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
+    <DictionaryRoot Condition="Exists('../site/data')">../site</DictionaryRoot>
+    <DictionaryRoot Condition="'$(DictionaryRoot)' == ''">..</DictionaryRoot>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="$(DictionaryRoot)/data/*.json" LogicalName="Wordwell.Data.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="$(DictionaryRoot)/wordnet-license.txt" LogicalName="Wordwell.WordNetLicense.txt" />
+    <EmbeddedResource Include="wordwell.ico" LogicalName="Wordwell.Icon.ico" />
+  </ItemGroup>
+</Project>

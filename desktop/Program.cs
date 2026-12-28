@@ -1,0 +1,147 @@
+using System.Diagnostics;
+using System.Reflection;
+using System.Text.Json;
+using Microsoft.Win32;
+
+namespace WordwellDesktop;
+
+internal static class Program
+{
+    [STAThread]
+    static void Main(string[] args)
+    {
+        ApplicationConfiguration.Initialize();
+        if (args.Length == 2 && args[0] == "--self-test")
+        {
+            try
+            {
+                var dictionary = new DictionaryStore();
+                bool lookup = dictionary.Contains("eloquent") && dictionary.Lookup("eloquent").Length > 0;
+                bool suggest = dictionary.Suggest("resilien").Contains("resilient");
+                using var hotkey = new HotkeyWindow();
+                bool dispatched = false;
+                hotkey.Pressed += () => dispatched = true;
+                bool registered = hotkey.Register(true);
+                int windowsError = hotkey.LastError;
+                Native.SendMessage(hotkey.Handle, Native.WmHotkey, (IntPtr)1, IntPtr.Zero);
+                bool fallback = hotkey.Register(false);
+                int fallbackError = hotkey.LastError;
+                using var form = new MiniForm(dictionary);
+                _ = form.Handle;
+                bool preview = form.TestLookup();
+                File.WriteAllText(args[1], JsonSerializer.Serialize(new { lookup, suggest, registered, windowsError, fallback, fallbackError, dispatched, preview }));
+            }
+            catch (Exception ex) { File.WriteAllText(args[1], ex.ToString()); Environment.ExitCode = 1; }
+            return;
+        }
+        using var mutex = new Mutex(true, @"Local\WordwellDesktop", out bool first);
+        if (!first) { MessageBox.Show("Wordwell is already running in the system tray.", "Wordwell"); return; }
+        try { using var context = new WordwellContext(); Application.Run(context); }
+        catch (Exception ex) { MessageBox.Show("Wordwell could not start.\n" + ex.Message, "Wordwell", MessageBoxButtons.OK, MessageBoxIcon.Error); }
+    }
+
+    internal static Icon LoadIcon()
+    {
+        using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("Wordwell.Icon.ico")!;
+        using var icon = new Icon(stream);
+        return (Icon)icon.Clone();
+    }
+}
+
+internal sealed class WordwellContext : ApplicationContext
+{
+    private const string SettingsKey = @"Software\Wordwell\Desktop";
+    private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+    private readonly HotkeyWindow hotkey = new();
+    private readonly MiniForm form;
+    private readonly NotifyIcon tray;
+    private readonly ToolStripMenuItem shortcut;
+    private readonly ToolStripMenuItem winItem;
+    private readonly ToolStripMenuItem ctrlItem;
+    private readonly ToolStripMenuItem startup;
+    private readonly Icon icon;
+    private bool windowsKey;
+
+    public WordwellContext()
+    {
+        icon = Program.LoadIcon();
+        form = new MiniForm(new DictionaryStore()) { Icon = icon };
+        using (var key = Registry.CurrentUser.OpenSubKey(SettingsKey))
+            windowsKey = !string.Equals(key?.GetValue("Shortcut") as string, "Ctrl", StringComparison.Ordinal);
+        bool registered = hotkey.Register(windowsKey);
+        bool usedFallback = false;
+        if (!registered && windowsKey) { windowsKey = false; registered = hotkey.Register(false); usedFallback = registered; }
+        hotkey.Pressed += () => form.Toggle();
+        var menu = new ContextMenuStrip();
+        menu.Items.Add("Open quick search", null, (_, _) => form.Toggle());
+        shortcut = new ToolStripMenuItem("Keyboard shortcut");
+        winItem = new ToolStripMenuItem("Win + Alt + W", null, (_, _) => ChangeShortcut(true));
+        ctrlItem = new ToolStripMenuItem("Ctrl + Alt + W", null, (_, _) => ChangeShortcut(false));
+        shortcut.DropDownItems.AddRange([winItem, ctrlItem]);
+        menu.Items.Add(shortcut);
+        startup = new ToolStripMenuItem("Start with Windows") { Checked = IsStartupEnabled(), CheckOnClick = false };
+        startup.Click += (_, _) => SetStartup(!startup.Checked);
+        menu.Items.Add(startup);
+        menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add("Exit Wordwell", null, (_, _) => ExitThread());
+        tray = new NotifyIcon { Icon = icon, Text = "Wordwell", ContextMenuStrip = menu, Visible = true };
+        tray.DoubleClick += (_, _) => form.Toggle();
+        UpdateShortcut(registered);
+        tray.ShowBalloonTip(5000, "Wordwell quick search",
+            usedFallback ? "Win + Alt + W is in use. Press Ctrl + Alt + W instead." :
+            registered ? "Press " + ShortcutText + " to look up a word." : "Shortcut unavailable. Choose a shortcut from the tray menu.",
+            ToolTipIcon.Info);
+    }
+
+    private string ShortcutText => windowsKey ? "Win + Alt + W" : "Ctrl + Alt + W";
+    private void UpdateShortcut(bool registered)
+    {
+        winItem.Checked = registered && windowsKey;
+        ctrlItem.Checked = registered && !windowsKey;
+        shortcut.Text = registered ? "Shortcut · " + ShortcutText : "Shortcut unavailable";
+        tray.Text = registered ? "Wordwell · " + ShortcutText : "Wordwell · No shortcut";
+        form.SetShortcut(registered ? ShortcutText : "Set shortcut in tray");
+    }
+    private void ChangeShortcut(bool useWindows)
+    {
+        bool old = windowsKey;
+        if (!hotkey.Register(useWindows))
+        {
+            bool restored = hotkey.Register(old);
+            UpdateShortcut(restored);
+            MessageBox.Show("That shortcut is in use by Windows or another app.", "Wordwell");
+            return;
+        }
+        windowsKey = useWindows;
+        try { using var key = Registry.CurrentUser.CreateSubKey(SettingsKey); key.SetValue("Shortcut", windowsKey ? "Win" : "Ctrl"); }
+        catch (Exception ex) { MessageBox.Show("Could not save the shortcut preference.\n" + ex.Message, "Wordwell"); }
+        UpdateShortcut(true);
+    }
+    private static bool IsStartupEnabled()
+    {
+        using var key = Registry.CurrentUser.OpenSubKey(RunKey);
+        return key?.GetValue("Wordwell") is string value &&
+            string.Equals(value.Trim('"'), Environment.ProcessPath, StringComparison.OrdinalIgnoreCase);
+    }
+    private void SetStartup(bool enabled)
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.CreateSubKey(RunKey);
+            if (enabled) key.SetValue("Wordwell", "\"" + Environment.ProcessPath + "\"");
+            else key.DeleteValue("Wordwell", false);
+            startup.Checked = enabled;
+        }
+        catch (Exception ex) { MessageBox.Show("Could not change startup settings.\n" + ex.Message, "Wordwell"); }
+    }
+    protected override void ExitThreadCore()
+    {
+        hotkey.Dispose();
+        tray.Visible = false;
+        tray.ContextMenuStrip?.Dispose();
+        tray.Dispose();
+        form.Dispose();
+        icon.Dispose();
+        base.ExitThreadCore();
+    }
+}

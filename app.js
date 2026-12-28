@@ -134,6 +134,12 @@ $('installBtn').setAttribute('aria-label','Install app');
 $('installBtn').onclick=async()=>{if(installPrompt){await installPrompt.prompt();installPrompt=null}else $('installDialog').showModal()};
 $('closeDialog').onclick=()=>$('installDialog').close();
 window.addEventListener('appinstalled',()=>toast('Wordwell installed'));
+const windowsDesktop=/Windows/i.test(navigator.userAgentData?.platform||navigator.userAgent) && matchMedia('(pointer: fine)').matches;
+if(windowsDesktop){
+  $('desktopCard').hidden=false;
+  $('desktopSetup').onclick=()=>$('desktopDialog').showModal();
+  $('closeDesktop').onclick=()=>$('desktopDialog').close();
+}
 if('serviceWorker' in navigator){
   navigator.serviceWorker.register('./sw.js').catch(()=>{});
   navigator.serviceWorker.addEventListener('message',e=>{

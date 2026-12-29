@@ -6,12 +6,12 @@ The Windows app includes a floating dictionary and a full desktop view. Both use
 
 1. Download the x64 or ARM64 ZIP from the latest GitHub release.
 2. Extract it to a permanent folder and run `Wordwell.exe`.
-3. Press **Win + Alt + W** to open quick search. Type a word, use the arrow keys and Enter to select a suggestion, and press Esc to close.
+3. Press **Ctrl + W** to open quick search. Type a word, use the arrow keys and Enter to select a suggestion, and press Esc to close.
 4. Select **Expand** in the popup to open the full Wordwell desktop app with the current word. Search, browse A–Z, save words, listen to pronunciation, and change themes there.
 
 The tray menu also offers **Open Wordwell**. Closing the full window keeps Wordwell running in the tray.
 
-Windows may already have registered Win + Alt + W. Wordwell then uses **Ctrl + Alt + W** if available. The tray icon's right-click menu shows the active shortcut and lets you change it. If both are unavailable, close the conflicting app or use the tray menu to open search.
+Right-click the tray icon and select **Change shortcut** to choose modifiers and a key. The picker can reset to Ctrl + W. Global shortcuts can override other apps' shortcuts, including the usual Ctrl + W close-tab command. If the chosen shortcut is already registered, Wordwell tries Ctrl + Alt + W at startup. If both are unavailable, use the tray menu to open search or choose another shortcut.
 
 The tray menu also offers **Start with Windows**. This is off by default and applies to the current user. To remove Wordwell, turn off startup, exit it from the tray, and delete the extracted folder.
 

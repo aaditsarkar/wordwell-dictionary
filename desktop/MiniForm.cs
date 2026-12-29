@@ -18,7 +18,7 @@ internal sealed class MiniForm : Form
     private IntPtr previous;
     private bool choosing, hiding, dark;
     private bool renderingPreview;
-    private string displayed = "", shortcut = "Win + Alt + W";
+    private string displayed = "", shortcut = "Ctrl + W";
     public event Action<string>? ExpandRequested;
 
     public MiniForm(DictionaryStore dictionary, DesktopSettings? settings = null)

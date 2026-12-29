@@ -97,7 +97,7 @@
         <section id="desktopCard" class="panel desktop-card" hidden>
           <div class="section-label">WINDOWS DESKTOP</div>
           <h2>Quick search</h2>
-          <p>Look up a word over any window with <kbd>Win</kbd> + <kbd>Alt</kbd> + <kbd>W</kbd>.</p>
+          <p>Look up a word over any window with <kbd>Ctrl</kbd> + <kbd>W</kbd>, or choose your own shortcut.</p>
           <button id="desktopSetup" class="more">Get desktop companion →</button>
         </section>
       </aside>
@@ -112,12 +112,12 @@
   </dialog>
   <dialog id="desktopDialog">
     <div class="dialog-head"><h2>Windows quick search</h2><button id="closeDesktop" aria-label="Close">×</button></div>
-    <p>Download the Windows companion, extract the ZIP, and run <strong>Wordwell.exe</strong>. Open the floating dictionary with Win + Alt + W, then select <strong>Expand</strong> to open the full Wordwell desktop app.</p>
+    <p>Download the Windows companion, extract the ZIP, and run <strong>Wordwell.exe</strong>. Open quick search with Ctrl + W, then select <strong>Expand</strong> to open the full app.</p>
     <div class="download-links">
       <a href="https://github.com/aaditsarkar/wordwell-dictionary/releases/latest/download/Wordwell-Windows-x64.zip">Download for Windows x64</a>
       <a href="https://github.com/aaditsarkar/wordwell-dictionary/releases/latest/download/Wordwell-Windows-arm64.zip">Download for Windows ARM64</a>
     </div>
-    <p class="muted">If the shortcut is already in use, Wordwell falls back to Ctrl + Alt + W. Right-click its tray icon to change the shortcut or enable Start with Windows. Press Esc to close quick search.</p>
+    <p class="muted">Right-click the tray icon to choose a shortcut or enable Start with Windows. Ctrl + W may override close-tab shortcuts in other apps. If unavailable, Wordwell tries Ctrl + Alt + W. Press Esc to close quick search.</p>
     <p class="muted">The companion works offline. Windows may show a warning because the download is unsigned.</p>
   </dialog>
   <div id="toast" role="status" class="toast" hidden></div>

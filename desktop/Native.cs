@@ -5,7 +5,7 @@ namespace WordwellDesktop;
 internal static class Native
 {
     internal const int WmHotkey = 0x0312;
-    internal const uint Alt = 0x0001, Control = 0x0002, Win = 0x0008, NoRepeat = 0x4000;
+    internal const uint Alt = 0x0001, Control = 0x0002, Shift = 0x0004, Win = 0x0008, NoRepeat = 0x4000;
     [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static extern bool RegisterHotKey(IntPtr hWnd, int id, uint modifiers, uint key);
@@ -47,11 +47,12 @@ internal sealed class HotkeyWindow : NativeWindow, IDisposable
     private bool registered;
     public int LastError { get; private set; }
     public HotkeyWindow() => CreateHandle(new CreateParams { Caption = "Wordwell Hotkey" });
-    public bool Register(bool windowsKey)
+    public bool Register(bool windowsKey) => Register(new HotkeySpec(Native.Alt | (windowsKey ? Native.Win : Native.Control), Keys.W));
+    public bool Register(HotkeySpec spec)
     {
         Unregister();
         registered = Native.RegisterHotKey(Handle, 1,
-            Native.Alt | Native.NoRepeat | (windowsKey ? Native.Win : Native.Control), (uint)Keys.W);
+            spec.Modifiers | Native.NoRepeat, (uint)spec.Key);
         LastError = registered ? 0 : Marshal.GetLastWin32Error();
         return registered;
     }

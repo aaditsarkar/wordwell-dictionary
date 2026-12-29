@@ -49,7 +49,11 @@ internal static class Program
                 full.OpenQuery("resilient");
                 bool expanded = full.TestCurrent("resilient");
                 bool navigation = full.TestNavigation();
-                File.WriteAllText(args[1], JsonSerializer.Serialize(new { lookup, suggest, registered, windowsError, fallback, fallbackError, dispatched, preview, expandEvent, expanded, navigation }));
+                bool shortcutRoundTrip = HotkeySpec.Parse(HotkeySpec.Default.Serialize()) == HotkeySpec.Default &&
+                    HotkeySpec.Parse("0:87") == null;
+                using var picker = new ShortcutDialog(HotkeySpec.Default, true);
+                bool pickerDefault = picker.Choice == HotkeySpec.Default;
+                File.WriteAllText(args[1], JsonSerializer.Serialize(new { lookup, suggest, registered, windowsError, fallback, fallbackError, dispatched, preview, expandEvent, expanded, navigation, shortcutRoundTrip, pickerDefault }));
             }
             catch (Exception ex) { File.WriteAllText(args[1], ex.ToString()); Environment.ExitCode = 1; }
             return;
@@ -79,11 +83,9 @@ internal sealed class WordwellContext : ApplicationContext
     private FullForm? fullForm;
     private readonly NotifyIcon tray;
     private readonly ToolStripMenuItem shortcut;
-    private readonly ToolStripMenuItem winItem;
-    private readonly ToolStripMenuItem ctrlItem;
     private readonly ToolStripMenuItem startup;
     private readonly Icon icon;
-    private bool windowsKey;
+    private HotkeySpec selectedShortcut = HotkeySpec.Default;
 
     public WordwellContext()
     {
@@ -93,18 +95,22 @@ internal sealed class WordwellContext : ApplicationContext
         form = new MiniForm(dictionary, settings) { Icon = icon };
         form.ExpandRequested += OpenFull;
         using (var key = Registry.CurrentUser.OpenSubKey(SettingsKey))
-            windowsKey = !string.Equals(key?.GetValue("Shortcut") as string, "Ctrl", StringComparison.Ordinal);
-        bool registered = hotkey.Register(windowsKey);
+            selectedShortcut = HotkeySpec.Parse(key?.GetValue("Hotkey") as string) ?? HotkeySpec.Default;
+        bool registered = hotkey.Register(selectedShortcut);
         bool usedFallback = false;
-        if (!registered && windowsKey) { windowsKey = false; registered = hotkey.Register(false); usedFallback = registered; }
+        if (!registered && selectedShortcut != HotkeySpec.Backup)
+        {
+            var requested = selectedShortcut;
+            selectedShortcut = HotkeySpec.Backup;
+            registered = hotkey.Register(selectedShortcut);
+            usedFallback = registered;
+            if (!registered) selectedShortcut = requested;
+        }
         hotkey.Pressed += () => form.Toggle();
         var menu = new ContextMenuStrip();
         menu.Items.Add("Open Wordwell", null, (_, _) => OpenFull(""));
         menu.Items.Add("Open quick search", null, (_, _) => form.Toggle());
-        shortcut = new ToolStripMenuItem("Keyboard shortcut");
-        winItem = new ToolStripMenuItem("Win + Alt + W", null, (_, _) => ChangeShortcut(true));
-        ctrlItem = new ToolStripMenuItem("Ctrl + Alt + W", null, (_, _) => ChangeShortcut(false));
-        shortcut.DropDownItems.AddRange([winItem, ctrlItem]);
+        shortcut = new ToolStripMenuItem("Change keyboard shortcut…", null, (_, _) => ChangeShortcut());
         menu.Items.Add(shortcut);
         startup = new ToolStripMenuItem("Start with Windows") { Checked = IsStartupEnabled(), CheckOnClick = false };
         startup.Click += (_, _) => SetStartup(!startup.Checked);
@@ -115,12 +121,12 @@ internal sealed class WordwellContext : ApplicationContext
         tray.DoubleClick += (_, _) => OpenFull("");
         UpdateShortcut(registered);
         tray.ShowBalloonTip(5000, "Wordwell quick search",
-            usedFallback ? "Win + Alt + W is in use. Press Ctrl + Alt + W instead." :
+            usedFallback ? "Your shortcut is in use. Press " + ShortcutText + " instead." :
             registered ? "Press " + ShortcutText + " to look up a word." : "Shortcut unavailable. Choose a shortcut from the tray menu.",
             ToolTipIcon.Info);
     }
 
-    private string ShortcutText => windowsKey ? "Win + Alt + W" : "Ctrl + Alt + W";
+    private string ShortcutText => selectedShortcut.Display;
     private void OpenFull(string query)
     {
         if (fullForm == null || fullForm.IsDisposed)
@@ -135,26 +141,28 @@ internal sealed class WordwellContext : ApplicationContext
     }
     private void UpdateShortcut(bool registered)
     {
-        winItem.Checked = registered && windowsKey;
-        ctrlItem.Checked = registered && !windowsKey;
-        shortcut.Text = registered ? "Shortcut · " + ShortcutText : "Shortcut unavailable";
+        shortcut.Text = registered ? "Change shortcut · " + ShortcutText : "Set keyboard shortcut…";
         tray.Text = registered ? "Wordwell · " + ShortcutText : "Wordwell · No shortcut";
         form.SetShortcut(registered ? ShortcutText : "Set shortcut in tray");
     }
-    private void ChangeShortcut(bool useWindows)
+    private void ChangeShortcut()
     {
-        bool old = windowsKey;
-        if (!hotkey.Register(useWindows))
+        using var dialog = new ShortcutDialog(selectedShortcut, settings.IsDark());
+        while (dialog.ShowDialog() == DialogResult.OK)
         {
-            bool restored = hotkey.Register(old);
-            UpdateShortcut(restored);
-            MessageBox.Show("That shortcut is in use by Windows or another app.", "Wordwell");
+            var choice = dialog.Choice;
+            if (!hotkey.Register(choice))
+            {
+                UpdateShortcut(hotkey.Register(selectedShortcut));
+                MessageBox.Show("That shortcut is in use by Windows or another app. Choose another combination.", "Wordwell");
+                continue;
+            }
+            selectedShortcut = choice;
+            try { using var key = Registry.CurrentUser.CreateSubKey(SettingsKey); key.SetValue("Hotkey", choice.Serialize()); }
+            catch (Exception ex) { MessageBox.Show("Could not save the shortcut preference.\n" + ex.Message, "Wordwell"); }
+            UpdateShortcut(true);
             return;
         }
-        windowsKey = useWindows;
-        try { using var key = Registry.CurrentUser.CreateSubKey(SettingsKey); key.SetValue("Shortcut", windowsKey ? "Win" : "Ctrl"); }
-        catch (Exception ex) { MessageBox.Show("Could not save the shortcut preference.\n" + ex.Message, "Wordwell"); }
-        UpdateShortcut(true);
     }
     private static bool IsStartupEnabled()
     {

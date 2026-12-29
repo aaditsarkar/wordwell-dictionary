@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#f7f5ef">
+  <meta name="theme-color" content="#F3EEE3">
   <script>
     (() => {
       let choice = 'system';
@@ -12,7 +12,7 @@
       const dark = choice === 'dark' || (choice === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
       document.documentElement.dataset.theme = dark ? 'dark' : 'light';
       document.documentElement.dataset.themeChoice = choice;
-      document.querySelector('meta[name="theme-color"]').content = dark ? '#14201b' : '#f7f5ef';
+      document.querySelector('meta[name="theme-color"]').content = dark ? '#111111' : '#F3EEE3';
     })();
   </script>
   <meta name="description" content="An installable English dictionary with definitions, synonyms and saved words.">
@@ -26,7 +26,7 @@
   <header class="topbar">
     <div class="nav wrap">
       <a class="brand" href="#" aria-label="Wordwell home">
-        <svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="11" fill="#184b3d"/><path d="M8 12c5-1 9 0 12 3 3-3 7-4 12-3v15c-5-1-9 0-12 3-3-3-7-4-12-3z" fill="none" stroke="#f7f5ef" stroke-width="1.8" stroke-linejoin="round"/><path d="M20 15v15" stroke="#f7f5ef" stroke-width="1.8"/></svg>
+        <svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="11" fill="#D9541E"/><path d="M8 12c5-1 9 0 12 3 3-3 7-4 12-3v15c-5-1-9 0-12 3-3-3-7-4-12-3z" fill="none" stroke="#111111" stroke-width="2" stroke-linejoin="round"/><path d="M20 15v15" stroke="#111111" stroke-width="2"/></svg>
         <span>Wordwell</span>
       </a>
       <nav aria-label="Main navigation">
@@ -49,7 +49,7 @@
     <section class="hero" aria-labelledby="heroTitle">
       <div class="hero-copy">
         <div class="eyebrow"><span class="dash"></span> ENGLISH DICTIONARY</div>
-        <h1 id="heroTitle">A world of words.</h1>
+        <h1 id="heroTitle">A world of <em>words.</em></h1>
         <p>Discover definitions, explore synonyms, and build your vocabulary.</p>
         <div class="search-area">
           <form id="searchForm" role="search" autocomplete="off">
@@ -63,16 +63,19 @@
       </div>
       <div class="hero-art" aria-hidden="true">
         <svg viewBox="0 0 320 240">
-          <circle cx="163" cy="120" r="94" fill="#e4eadc"/>
-          <circle cx="163" cy="120" r="80" fill="none" stroke="#c3d1ba" stroke-width="1" stroke-dasharray="3 5"/>
-          <path d="M59 162 154 200 267 155 172 122Z" fill="#b6c8aa" opacity=".5"/>
-          <path d="M58 87 151 116 151 182 58 150Z" fill="#245941" stroke="#184b3d" stroke-width="2" stroke-linejoin="round"/>
-          <path d="m151 116 107-42v67l-107 41z" fill="#386e51" stroke="#184b3d" stroke-width="2" stroke-linejoin="round"/>
-          <path d="M65 78q47-4 86 31v63q-43-27-86-30z" fill="#fff8e8" stroke="#315940" stroke-width="1.8" stroke-linejoin="round"/>
-          <path d="M151 109q43-40 100-44v67q-57 7-100 40z" fill="#f5e9ce" stroke="#315940" stroke-width="1.8" stroke-linejoin="round"/>
-          <path d="M70 85q43 0 75 27m-75-19q43 1 75 27m-75-18q43 2 75 27m-75-18q43 3 75 27m-75-18q43 4 75 27m13-35q38-32 86-39m-86 47q38-31 86-38m-86 47q38-30 86-38m-86 47q38-29 86-38m-86 46q38-28 86-37" fill="none" stroke="#a5a387" stroke-width="1.4" stroke-linecap="round"/>
-          <path d="m218 76 10-3v32l-6-5-5 9z" fill="#bd774c"/>
-          <g fill="#b77a4b"><path d="m78 44 3 9 9 3-9 3-3 9-3-9-9-3 9-3z"/><path d="m258 39 2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/><circle cx="107" cy="33" r="2.5"/><circle cx="274" cy="100" r="2"/></g>
+          <circle cx="160" cy="120" r="99" fill="none" stroke="currentColor" stroke-opacity=".16" stroke-dasharray="3 6"/>
+          <g class="book-float">
+            <rect x="70" y="43" width="186" height="154" rx="17" fill="#D9541E" stroke="#111111" stroke-width="2" transform="rotate(-9 163 120)"/>
+            <rect x="66" y="43" width="186" height="154" rx="17" fill="#111111" stroke="#111111" stroke-width="2" transform="rotate(5 159 120)"/>
+            <g class="book-pages">
+              <path d="M78 78q39-8 80 24 40-32 83-24v77q-43-7-83 25-41-32-80-25z" fill="#F3EEE3" stroke="#111111" stroke-width="2.5" stroke-linejoin="round"/>
+              <path d="M158 103v76M88 91q31-4 60 17m-60-7q31-3 60 17m-60-7q31-2 60 17m-60-7q31-1 60 17m20-30q30-21 63-17m-63 27q30-21 63-17m-63 27q30-21 63-17m-63 27q30-21 63-17" fill="none" stroke="#A89A85" stroke-width="1.8" stroke-linecap="round"/>
+              <path d="m208 79 13-1v30l-7-5-6 7z" fill="#D9541E"/>
+            </g>
+          </g>
+          <g class="spark spark-one" fill="#D9541E"><path d="m53 42 3 9 9 3-9 3-3 9-3-9-9-3 9-3z"/></g>
+          <g class="spark spark-two" fill="#D9541E"><path d="m275 146 2 7 7 2-7 2-2 7-2-7-7-2 7-2z"/></g>
+          <g class="floating-letter" fill="currentColor" font-family="Georgia,serif" font-style="italic" font-size="25"><text x="259" y="63">Aa</text></g>
         </svg>
       </div>
     </section>

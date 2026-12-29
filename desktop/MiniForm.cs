@@ -1,5 +1,3 @@
-using Microsoft.Win32;
-
 namespace WordwellDesktop;
 
 internal sealed class MiniForm : Form
@@ -8,14 +6,18 @@ internal sealed class MiniForm : Form
     private readonly DesktopSettings settings;
     private readonly TableLayoutPanel layout = new();
     private readonly TextBox search = new();
+    private readonly RoundedPanel searchFrame = new();
+    private readonly SearchGlyph searchGlyph = new();
     private readonly ListBox suggestions = new();
     private readonly RichTextBox result = new();
     private readonly Label brand = new();
+    private readonly BrandMark mark = new();
     private readonly ActionButton close = new(), copy = new(), full = new();
     private readonly System.Windows.Forms.Timer preview = new() { Interval = 180 };
     private readonly Panel header = new(), actions = new();
     private IntPtr previous;
     private bool choosing, hiding, dark;
+    private bool renderingPreview;
     private string displayed = "", shortcut = "Win + Alt + W";
     public event Action<string>? ExpandRequested;
 
@@ -29,8 +31,8 @@ internal sealed class MiniForm : Form
         TopMost = true;
         StartPosition = FormStartPosition.Manual;
         AutoScaleMode = AutoScaleMode.Dpi;
-        ClientSize = new Size(440, 390);
-        Padding = new Padding(15);
+        ClientSize = new Size(460, 390);
+        Padding = new Padding(19);
         KeyPreview = true;
 
         layout.Dock = DockStyle.Fill;
@@ -46,9 +48,11 @@ internal sealed class MiniForm : Form
 
         header.Dock = DockStyle.Fill;
         brand.Text = "Wordwell";
-        brand.Font = new Font("Georgia", 17, FontStyle.Bold);
+        brand.Font = new Font("Segoe UI", 17, FontStyle.Bold);
         brand.AutoSize = true;
-        brand.Location = new Point(1, 0);
+        brand.Location = new Point(42, 0);
+        mark.Location = new Point(0, 2);
+        header.Controls.Add(mark);
         header.Controls.Add(brand);
         close.Text = "×";
         close.Font = new Font("Segoe UI", 15);
@@ -78,11 +82,19 @@ internal sealed class MiniForm : Form
 
         search.Dock = DockStyle.Fill;
         search.Font = new Font("Segoe UI", 13);
-        search.BorderStyle = BorderStyle.FixedSingle;
+        search.BorderStyle = BorderStyle.None;
         search.PlaceholderText = "Search a word…";
         search.AccessibleName = "Search dictionary";
         search.TextChanged += (_, _) => SearchChanged();
-        layout.Controls.Add(search, 0, 1);
+        searchFrame.Dock = DockStyle.Fill;
+        searchFrame.Margin = new Padding(0, 3, 0, 4);
+        searchFrame.Padding = new Padding(11, 6, 11, 4);
+        searchFrame.Controls.Add(search);
+        searchGlyph.Dock = DockStyle.Left;
+        searchFrame.Controls.Add(searchGlyph);
+        search.Enter += (_, _) => { searchFrame.BorderColor = Palette.For(dark).Highlight; searchFrame.Invalidate(); };
+        search.Leave += (_, _) => { searchFrame.BorderColor = Palette.For(dark).Line; searchFrame.Invalidate(); };
+        layout.Controls.Add(searchFrame, 0, 1);
 
         suggestions.Dock = DockStyle.Fill;
         suggestions.BorderStyle = BorderStyle.FixedSingle;
@@ -124,6 +136,21 @@ internal sealed class MiniForm : Form
 
     public void SetShortcut(string text) { shortcut = text; if (displayed.Length == 0) ShowHint(); }
 
+    protected override bool ShowWithoutActivation => renderingPreview || base.ShowWithoutActivation;
+
+    internal void RenderPreview(string file)
+    {
+        renderingPreview = true;
+        StartPosition = FormStartPosition.Manual;
+        Location = new Point(-10000, -10000);
+        Show();
+        Application.DoEvents();
+        using var bitmap = new Bitmap(Width, Height);
+        DrawToBitmap(bitmap, new Rectangle(Point.Empty, bitmap.Size));
+        bitmap.Save(file, System.Drawing.Imaging.ImageFormat.Png);
+        Hide();
+    }
+
     internal bool TestLookup()
     {
         search.Text = "eloquent";
@@ -144,40 +171,56 @@ internal sealed class MiniForm : Form
     private void ApplyColors()
     {
         dark = settings.IsDark();
-        Color bg = ColorTranslator.FromHtml(dark ? "#1d2b23" : "#fffefa");
-        Color fg = ColorTranslator.FromHtml(dark ? "#e5eadc" : "#20342b");
-        Color accent = ColorTranslator.FromHtml(dark ? "#a9d5ad" : "#184b3d");
+        var palette = Palette.For(dark);
+        Color bg = palette.Background, fg = palette.Ink, accent = palette.Accent;
         BackColor = bg;
         ForeColor = fg;
-        brand.ForeColor = accent;
+        brand.ForeColor = fg;
+        mark.BackColor = bg;
+        mark.Invalidate();
         foreach (Control c in new Control[] { layout, header, actions, search, suggestions, result, close, copy, full })
         {
             c.BackColor = bg;
             c.ForeColor = fg;
         }
+        searchFrame.BackColor = palette.Paper;
+        searchFrame.BorderColor = palette.Line;
+        search.BackColor = palette.Paper;
+        searchGlyph.BackColor = palette.Paper;
+        searchGlyph.ForeColor = accent;
+        searchFrame.Invalidate();
         foreach (Button b in new[] { close, copy, full })
         {
             b.FlatStyle = FlatStyle.Flat;
-            b.FlatAppearance.BorderColor = ColorTranslator.FromHtml(dark ? "#506354" : "#dedfd3");
+            b.FlatAppearance.BorderColor = palette.Line;
         }
         foreach (var b in new[] { close, copy, full })
         {
             b.ButtonFill = bg;
             b.ButtonInk = fg;
-            b.DisabledInk = ColorTranslator.FromHtml(dark ? "#a9b7a9" : "#647168");
-            b.ButtonBorder = ColorTranslator.FromHtml(dark ? "#506354" : "#dedfd3");
+            b.DisabledInk = palette.Muted;
+            b.ButtonBorder = palette.Line;
             b.Invalidate();
         }
+        full.ButtonFill = palette.Highlight;
+        full.ButtonInk = Color.FromArgb(17, 17, 17);
+        full.ButtonBorder = palette.Highlight;
+        copy.ButtonFill = palette.Soft;
         close.BorderVisible = false;
+        Invalidate();
     }
 
     private void ShowHint()
     {
         result.Clear();
         result.SelectionColor = ForeColor;
+        result.SelectionFont = new Font("Georgia", 17);
+        result.AppendText("\nQuick dictionary\n");
         result.SelectionFont = new Font("Segoe UI", 11);
-        result.AppendText("\nType a word to search the dictionary.\n\nPress Enter to open a result or Esc to return to your work.\n\nShortcut  ·  " + shortcut);
+        result.SelectionColor = Palette.For(dark).Muted;
+        result.AppendText("\nType a word to see definitions and related words.\n\nEnter selects a result · Esc closes search\n\n" + shortcut);
         copy.Enabled = false;
+        copy.Visible = false;
         full.Enabled = true;
     }
 
@@ -232,7 +275,7 @@ internal sealed class MiniForm : Form
             for (int i = 0; i < Math.Min(senses.Length, 4); i++)
             {
                 var s = senses[i];
-                result.SelectionColor = dark ? Color.LightGreen : ColorTranslator.FromHtml("#184b3d");
+                result.SelectionColor = Palette.For(dark).Accent;
                 result.SelectionFont = new Font("Georgia", 11, FontStyle.Italic);
                 result.AppendText("\n" + s.Part + " · " + (i + 1) + "\n");
                 result.SelectionColor = ForeColor;
@@ -254,6 +297,27 @@ internal sealed class MiniForm : Form
         result.SelectionStart = 0;
         result.ScrollToCaret();
         copy.Enabled = displayed.Length > 0;
+        copy.Visible = displayed.Length > 0;
+    }
+
+    protected override void OnResize(EventArgs e)
+    {
+        base.OnResize(e);
+        if (Width < 3 || Height < 3) return;
+        using var path = Visuals.Round(new Rectangle(0, 0, Width, Height), 17);
+        Region = new Region(path);
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        base.OnPaint(e);
+        var bounds = ClientRectangle;
+        if (bounds.Width < 3 || bounds.Height < 3) return;
+        bounds.Width--; bounds.Height--;
+        e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        using var path = Visuals.Round(bounds, 17);
+        using var pen = new Pen(Palette.For(dark).Line);
+        e.Graphics.DrawPath(pen, path);
     }
 
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)

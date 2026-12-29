@@ -22,6 +22,23 @@ internal static class Native
     internal static extern bool IsWindow(IntPtr hWnd);
     [DllImport("user32.dll")]
     internal static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
+    internal static void SetCaptionTheme(IntPtr hwnd, bool dark)
+    {
+        try
+        {
+            int immersive = dark ? 1 : 0;
+            DwmSetWindowAttribute(hwnd, 20, ref immersive, sizeof(int));
+            static int ColorRef(Color c) => c.R | (c.G << 8) | (c.B << 16);
+            int caption = ColorRef(ColorTranslator.FromHtml(dark ? "#111111" : "#F3EEE3"));
+            int text = ColorRef(ColorTranslator.FromHtml(dark ? "#F3EEE3" : "#111111"));
+            DwmSetWindowAttribute(hwnd, 35, ref caption, sizeof(int));
+            DwmSetWindowAttribute(hwnd, 36, ref text, sizeof(int));
+        }
+        catch (DllNotFoundException) { }
+        catch (EntryPointNotFoundException) { }
+    }
 }
 
 internal sealed class HotkeyWindow : NativeWindow, IDisposable

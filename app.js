@@ -6,13 +6,19 @@ function applyTheme(choice){
   const dark=themeChoice==='dark'||(themeChoice==='system'&&colorPreference.matches);
   document.documentElement.dataset.theme=dark?'dark':'light';
   document.documentElement.dataset.themeChoice=themeChoice;
-  document.querySelector('meta[name="theme-color"]').content=dark?'#14201b':'#f7f5ef';
+  document.querySelector('meta[name="theme-color"]').content=dark?'#111111':'#F3EEE3';
   $('themeSelect').value=themeChoice;
 }
 applyTheme(themeChoice);
 $('themeSelect').addEventListener('change',e=>{
-  applyTheme(e.target.value);
-  try{localStorage.setItem('wordwell-theme',themeChoice)}catch{}
+  const choice=e.target.value;
+  const change=()=>{
+    applyTheme(choice);
+    try{localStorage.setItem('wordwell-theme',themeChoice)}catch{}
+  };
+  if(document.startViewTransition&&!matchMedia('(prefers-reduced-motion: reduce)').matches)
+    document.startViewTransition(change);
+  else change();
 });
 colorPreference.addEventListener('change',()=>{if(themeChoice==='system')applyTheme('system')});
 window.addEventListener('storage',e=>{if(e.key==='wordwell-theme'||e.key===null)applyTheme(e.newValue||'system')});
@@ -43,6 +49,12 @@ async function getShard(letter){
 function setRoute(key,value){const hash='#'+key+'='+encodeURIComponent(value);if(location.hash!==hash)location.hash=hash;else route()}
 function openWord(w){w=w.trim().toLowerCase();if(!w)return;hideSuggestions();$('searchInput').value=w;setRoute('word',w)}
 function hideSuggestions(){$('suggestions').hidden=true;$('searchInput').setAttribute('aria-expanded','false');selected=-1}
+function revealPanel(){
+  const panel=$('mainPanel');
+  panel.classList.remove('is-entering');
+  void panel.offsetWidth;
+  panel.classList.add('is-entering');
+}
 function suggestions(){
   const q=$('searchInput').value.trim().toLowerCase();
   if(!q||!words.length){hideSuggestions();return}
@@ -83,6 +95,7 @@ async function showWord(w){
     const renderSenses=(limit)=>senses.slice(0,limit).map((s,i)=>'<div class="sense"><span class="part">'+esc(s.p)+' · '+(i+1)+'</span><p class="definition">'+esc(s.d)+'</p>'+s.e.map(e=>'<p class="example">“'+esc(e)+'”</p>').join('')+'</div>').join('');
     const syn=[...new Set(senses.flatMap(s=>s.s))].filter(s=>wordSet.has(s)).slice(0,14);
     panel.innerHTML='<div class="section-label">DICTIONARY ENTRY</div><div class="entry-head"><h2 class="entry-title">'+esc(title(w))+'</h2><div class="entry-actions"><button id="saveWord" class="icon-btn" aria-label="'+(isSaved?'Remove saved word':'Save word')+'" title="'+(isSaved?'Remove saved word':'Save word')+'" aria-pressed="'+isSaved+'">'+icons.bookmark+'</button><button id="shareWord" class="icon-btn" aria-label="Share word" title="Share word">'+icons.share+'</button></div></div><button id="speakWord" class="pronounce">'+icons.sound+' Listen</button><div id="senses">'+renderSenses(6)+'</div>'+(senses.length>6?'<button id="allSenses" class="more">Show all '+senses.length+' meanings</button>':'')+(syn.length?'<div class="synonyms"><div class="section-label">RELATED WORDS</div><div class="chips">'+syn.map(s=>'<button class="chip" data-word="'+esc(s)+'">'+esc(s)+'</button>').join('')+'</div></div>':'');
+    revealPanel();
     $('saveWord').onclick=toggleSave;$('shareWord').onclick=share;$('speakWord').onclick=()=>speak(w);
     if($('allSenses')) $('allSenses').onclick=()=>{$('senses').innerHTML=renderSenses(senses.length);$('allSenses').remove()};
   }catch{if(id===request)panel.innerHTML='<div class="section-label">DICTIONARY ENTRY</div><p class="empty">Could not load this entry. Check your connection and try again.</p><button class="more" id="retry">Retry</button>';if($('retry'))$('retry').onclick=()=>showWord(w)}
@@ -90,12 +103,14 @@ async function showWord(w){
 function showMissing(w){
   const near=words.filter(x=>x.startsWith(w.slice(0,Math.min(3,w.length)))).slice(0,12);
   $('mainPanel').innerHTML='<div class="section-label">SEARCH RESULTS</div><h2 class="list-title">No exact match</h2><p class="empty">No entry found for “'+esc(w)+'”. Try another spelling.</p>'+rows(near);
+  revealPanel();
 }
 function rows(list){return '<div class="result-list">'+list.map(w=>'<button class="result-row" data-word="'+esc(w)+'">'+esc(title(w))+'<span>→</span></button>').join('')+'</div>'}
-function showSaved(){++request;nav('saved');current='';$('mainPanel').innerHTML='<div class="section-label">YOUR COLLECTION</div><h2 class="list-title">Saved words</h2>'+(saved.length?rows(saved):'<p class="empty">Save a word from its dictionary entry to find it here later.</p>')}
+function showSaved(){++request;nav('saved');current='';$('mainPanel').innerHTML='<div class="section-label">YOUR COLLECTION</div><h2 class="list-title">Saved words</h2>'+(saved.length?rows(saved):'<p class="empty">Save a word from its dictionary entry to find it here later.</p>');revealPanel()}
 function showBrowse(letter,limit=50){
   ++request;nav('browse');current='';const list=words.filter(w=>w[0]===letter);
   $('mainPanel').innerHTML='<div class="section-label">BROWSE DICTIONARY</div><h2 class="list-title">'+esc(letter.toUpperCase())+'</h2><p class="muted">'+list.length.toLocaleString()+' entries</p>'+rows(list.slice(0,limit))+(list.length>limit?'<button class="more" id="moreWords">Show more</button>':'');
+  revealPanel();
   if($('moreWords'))$('moreWords').onclick=()=>showBrowse(letter,limit+50);
 }
 function route(){

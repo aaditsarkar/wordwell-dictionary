@@ -15,8 +15,12 @@ internal static class Program
         {
             try
             {
-                using var full = new FullForm(new DictionaryStore(), new DesktopSettings { Theme = "Dark" });
+                var dictionary = new DictionaryStore();
+                var settings = new DesktopSettings { Theme = "Dark" };
+                using var full = new FullForm(dictionary, settings);
                 full.RenderPreview(args[1]);
+                using var mini = new MiniForm(dictionary, settings);
+                mini.RenderPreview(Path.ChangeExtension(args[1], "mini.png"));
             }
             catch (Exception ex) { File.WriteAllText(args[1] + ".error.txt", ex.ToString()); Environment.ExitCode = 1; }
             return;

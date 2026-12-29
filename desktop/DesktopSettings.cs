@@ -52,13 +52,13 @@ internal sealed class DesktopSettings
 }
 
 internal sealed record Palette(Color Background, Color Paper, Color Ink, Color Muted,
-    Color Accent, Color Line, Color Soft, Color Day)
+    Color Accent, Color Line, Color Soft, Color Day, Color Highlight)
 {
     public static Palette For(bool dark)
     {
         static Color C(string hex) => ColorTranslator.FromHtml(hex);
         return dark
-            ? new(C("#14201b"), C("#1d2b23"), C("#e5eadc"), C("#a9b7a9"), C("#a9d5ad"), C("#37483c"), C("#293d30"), C("#214c38"))
-            : new(C("#f7f5ef"), C("#fffefa"), C("#20342b"), C("#647168"), C("#184b3d"), C("#dedfd3"), C("#e9eee2"), C("#184b3d"));
+            ? new(C("#111111"), C("#1c1a18"), C("#F3EEE3"), C("#bdb2a3"), C("#f18a5e"), C("#3e3730"), C("#29241f"), C("#111111"), C("#D9541E"))
+            : new(C("#F3EEE3"), C("#fffaf1"), C("#111111"), C("#62584d"), C("#a43a13"), C("#d7cdbd"), C("#e9dfd0"), C("#111111"), C("#D9541E"));
     }
 }

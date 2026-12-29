@@ -5,13 +5,18 @@ internal sealed class FullForm : Form
     private readonly DictionaryStore dictionary;
     private readonly DesktopSettings settings;
     private readonly TableLayoutPanel root = new(), body = new();
-    private readonly FlowLayoutPanel toolbar = new(), content = new(), sidebar = new();
+    private readonly FlowLayoutPanel toolbar = new(), sidebar = new();
+    private readonly CardFlowPanel content = new();
     private readonly Panel hero = new(), header = new();
-    private readonly Label brand = new(), title = new(), subtitle = new(), footer = new();
+    private readonly RoundedPanel searchFrame = new();
+    private readonly SearchGlyph searchGlyph = new();
+    private readonly BrandMark mark = new();
+    private readonly Label brand = new(), title = new(), titleAccent = new(), subtitle = new(), footer = new();
+    private readonly Panel titleLine = new();
     private readonly TextBox search = new();
     private readonly ListBox suggestions = new();
-    private readonly ComboBox theme = new();
-    private readonly ActionButton dictionaryNav = new(), savedNav = new(), quick = new(), searchButton = new();
+    private readonly ContextMenuStrip themeMenu = new();
+    private readonly ActionButton dictionaryNav = new(), savedNav = new(), quick = new(), searchButton = new(), theme = new();
     private readonly System.Windows.Forms.Timer resizeTimer = new() { Interval = 160 };
     private Palette colors;
     private string mode = "word", word = "eloquent", letter = "a";
@@ -38,12 +43,12 @@ internal sealed class FullForm : Form
         KeyPreview = true;
 
         root.Dock = DockStyle.Fill;
-        root.Padding = new Padding(22, 14, 22, 8);
+        root.Padding = new Padding(26, 16, 26, 8);
         root.ColumnCount = 1;
         root.RowCount = 5;
         root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 52));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 132));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 146));
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 0));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 24));
@@ -51,14 +56,16 @@ internal sealed class FullForm : Form
 
         header.Dock = DockStyle.Fill;
         brand.Text = "Wordwell";
-        brand.Font = new Font("Georgia", 19, FontStyle.Bold);
+        brand.Font = new Font("Segoe UI", 19, FontStyle.Bold);
         brand.AutoSize = true;
-        brand.Location = new Point(0, 5);
+        brand.Location = new Point(43, 1);
+        mark.Location = new Point(0, 5);
+        header.Controls.Add(mark);
         header.Controls.Add(brand);
         toolbar.FlowDirection = FlowDirection.LeftToRight;
         toolbar.WrapContents = false;
         toolbar.AutoSize = true;
-        toolbar.Location = new Point(165, 5);
+        toolbar.Location = new Point(218, 5);
         foreach (var b in new[] { dictionaryNav, savedNav, quick })
         {
             b.Size = new Size(100, 34);
@@ -73,47 +80,58 @@ internal sealed class FullForm : Form
         savedNav.Click += (_, _) => { mode = "saved"; HideSuggestions(); Render(); };
         quick.Click += (_, _) => QuickRequested?.Invoke();
         header.Controls.Add(toolbar);
-        theme.DropDownStyle = ComboBoxStyle.DropDownList;
-        theme.Items.AddRange(["System", "Light", "Dark"]);
-        theme.Width = 95;
-        theme.Top = 7;
+        theme.Size = new Size(122, 34);
+        theme.Top = 5;
         theme.AccessibleName = "Color theme";
-        theme.SelectedItem = settings.Theme;
-        theme.SelectedIndexChanged += (_, _) => {
-            if (theme.SelectedItem is not string value) return;
-            settings.Theme = value;
-            settings.Save();
-            ApplyTheme();
-            Render();
-        };
+        theme.Click += (_, _) => themeMenu.Show(theme, new Point(0, theme.Height));
+        foreach (string option in new[] { "System", "Light", "Dark" })
+        {
+            var item = new ToolStripMenuItem(option);
+            item.Click += (_, _) => { settings.Theme = option; settings.Save(); ApplyTheme(); Render(); };
+            themeMenu.Items.Add(item);
+        }
         header.Controls.Add(theme);
         header.Resize += (_, _) => theme.Left = header.ClientSize.Width - theme.Width;
         root.Controls.Add(header, 0, 0);
 
         hero.Dock = DockStyle.Fill;
-        title.Text = "A world of words.";
-        title.Font = new Font("Georgia", 29, FontStyle.Regular);
+        title.Text = "A world of";
+        title.Font = new Font("Segoe UI", 30, FontStyle.Bold);
         title.AutoSize = true;
         title.Location = new Point(0, 1);
+        titleAccent.Text = "words.";
+        titleAccent.Font = new Font("Georgia", 32, FontStyle.Italic);
+        titleAccent.AutoSize = true;
+        titleAccent.Location = new Point(TextRenderer.MeasureText(title.Text, title.Font).Width + 8, 0);
+        titleLine.Size = new Size(TextRenderer.MeasureText(titleAccent.Text, titleAccent.Font).Width - 7, 3);
+        titleLine.Location = new Point(titleAccent.Left + 2, 53);
         subtitle.Text = "Discover definitions, explore synonyms, and build your vocabulary.";
         subtitle.Font = new Font("Segoe UI", 10);
         subtitle.AutoSize = true;
-        subtitle.Location = new Point(2, 52);
+        subtitle.Location = new Point(2, 58);
         search.Font = new Font("Segoe UI", 13);
         search.PlaceholderText = "Search for a word…";
         search.AccessibleName = "Search dictionary";
-        search.Location = new Point(2, 83);
-        search.Width = 430;
-        search.Height = 32;
+        search.BorderStyle = BorderStyle.None;
+        search.Dock = DockStyle.Fill;
+        searchFrame.Location = new Point(2, 89);
+        searchFrame.Size = new Size(430, 38);
+        searchFrame.Padding = new Padding(12, 8, 12, 5);
+        searchFrame.Controls.Add(search);
+        searchGlyph.Dock = DockStyle.Left;
+        searchFrame.Controls.Add(searchGlyph);
         search.TextChanged += (_, _) => SearchChanged();
+        search.Enter += (_, _) => { searchFrame.BorderColor = colors.Highlight; searchFrame.Invalidate(); };
+        search.Leave += (_, _) => { searchFrame.BorderColor = colors.Line; searchFrame.Invalidate(); };
         searchButton.Text = "Search";
         searchButton.Size = new Size(85, 33);
-        searchButton.Location = new Point(440, 82);
+        searchButton.Location = new Point(440, 89);
+        searchButton.Height = 38;
         searchButton.Click += (_, _) => Submit();
-        hero.Controls.AddRange([title, subtitle, search, searchButton]);
+        hero.Controls.AddRange([title, titleAccent, titleLine, subtitle, searchFrame, searchButton]);
         hero.Resize += (_, _) => {
-            search.Width = Math.Max(160, Math.Min(530, hero.ClientSize.Width - 94));
-            searchButton.Left = search.Right + 7;
+            searchFrame.Width = Math.Max(160, Math.Min(530, hero.ClientSize.Width - 94));
+            searchButton.Left = searchFrame.Right + 8;
         };
         root.Controls.Add(hero, 0, 1);
         suggestions.Dock = DockStyle.Fill;
@@ -135,7 +153,7 @@ internal sealed class FullForm : Form
             flow.FlowDirection = FlowDirection.TopDown;
             flow.WrapContents = false;
             flow.AutoScroll = true;
-            flow.Padding = new Padding(18);
+            flow.Padding = new Padding(22);
             flow.Margin = new Padding(0, 0, 12, 0);
         }
         sidebar.Margin = new Padding(0);
@@ -166,20 +184,43 @@ internal sealed class FullForm : Form
         colors = Palette.For(settings.IsDark());
         BackColor = colors.Background;
         ForeColor = colors.Ink;
-        foreach (Control c in new Control[] { root, header, hero, body, footer, brand, title, subtitle })
+        foreach (Control c in new Control[] { root, header, hero, body, footer, brand, title, titleAccent, subtitle })
         { c.BackColor = colors.Background; c.ForeColor = colors.Ink; }
-        brand.ForeColor = colors.Accent;
+        brand.ForeColor = colors.Ink;
+        titleAccent.ForeColor = colors.Accent;
+        titleLine.BackColor = colors.Highlight;
         subtitle.ForeColor = footer.ForeColor = colors.Muted;
-        foreach (Control c in new Control[] { content, sidebar, search, suggestions, theme })
+        foreach (Control c in new Control[] { search, suggestions })
         { c.BackColor = colors.Paper; c.ForeColor = colors.Ink; }
-        foreach (var b in new[] { dictionaryNav, savedNav, quick, searchButton })
+        content.BackColor = colors.Paper;
+        content.BorderColor = colors.Line;
+        sidebar.BackColor = colors.Background;
+        searchFrame.BackColor = colors.Paper;
+        searchFrame.BorderColor = colors.Line;
+        searchGlyph.BackColor = colors.Paper;
+        searchGlyph.ForeColor = colors.Accent;
+        mark.BackColor = colors.Background;
+        mark.Invalidate();
+        content.Invalidate();
+        searchFrame.Invalidate();
+        theme.Text = "Theme · " + settings.Theme + " ▾";
+        themeMenu.BackColor = colors.Paper;
+        themeMenu.ForeColor = colors.Ink;
+        themeMenu.Renderer = new ToolStripProfessionalRenderer(new PaletteMenuColors(colors));
+        foreach (ToolStripItem item in themeMenu.Items)
+        {
+            item.ForeColor = colors.Ink;
+            if (item is ToolStripMenuItem m) m.Checked = m.Text == settings.Theme;
+        }
+        if (IsHandleCreated) Native.SetCaptionTheme(Handle, settings.IsDark());
+        foreach (var b in new[] { dictionaryNav, savedNav, quick, searchButton, theme })
             StyleButton(b, b == searchButton);
     }
 
     private void StyleButton(ActionButton b, bool primary = false)
     {
-        b.ButtonFill = primary ? colors.Accent : colors.Soft;
-        b.ButtonInk = primary ? colors.Paper : colors.Accent;
+        b.ButtonFill = primary ? colors.Highlight : colors.Soft;
+        b.ButtonInk = primary ? Color.FromArgb(17,17,17) : colors.Ink;
         b.DisabledInk = colors.Muted;
         b.ButtonBorder = colors.Line;
         b.Invalidate();
@@ -284,6 +325,7 @@ internal sealed class FullForm : Form
     protected override void OnShown(EventArgs e)
     {
         base.OnShown(e);
+        Native.SetCaptionTheme(Handle, settings.IsDark());
         BeginInvoke(() => { if (!IsDisposed) { PerformLayout(); Render(); } });
     }
 
@@ -336,6 +378,10 @@ internal sealed class FullForm : Form
         ClearFlow(content);
         ClearFlow(sidebar);
         savedNav.Text = "Saved (" + settings.Saved.Count + ")";
+        dictionaryNav.ButtonBorder = mode == "saved" ? colors.Line : colors.Highlight;
+        savedNav.ButtonBorder = mode == "saved" ? colors.Highlight : colors.Line;
+        dictionaryNav.Invalidate();
+        savedNav.Invalidate();
         if (mode == "word") RenderWord();
         else if (mode == "saved")
         {
@@ -413,16 +459,36 @@ internal sealed class FullForm : Form
     private void RenderSidebar()
     {
         int width = SideWidth;
-        LabelSmall(sidebar, "WORD OF THE DAY", width);
-        AddLabel(sidebar, char.ToUpperInvariant(dayWord[0]) + dayWord[1..], new Font("Georgia", 21), colors.Accent, width);
+        CardFlowPanel MakeCard(Color background)
+        {
+            int cardWidth = width + 18;
+            var card = new CardFlowPanel {
+                AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                MinimumSize = new Size(cardWidth, 0), MaximumSize = new Size(cardWidth, 0),
+                FlowDirection = FlowDirection.TopDown, WrapContents = false,
+                Padding = new Padding(15), Margin = new Padding(0, 0, 0, 14),
+                BackColor = background, BorderColor = colors.Line
+            };
+            sidebar.Controls.Add(card);
+            return card;
+        }
+        int inner = width - 12;
+        var dayCard = MakeCard(colors.Day);
+        dayCard.BorderColor = colors.Highlight;
+        var cream = ColorTranslator.FromHtml("#F3EEE3");
+        AddLabel(dayCard, "WORD OF THE DAY", new Font("Segoe UI", 9, FontStyle.Bold), ColorTranslator.FromHtml("#f18a5e"), inner, 6);
+        AddLabel(dayCard, char.ToUpperInvariant(dayWord[0]) + dayWord[1..], new Font("Georgia", 21), cream, inner);
         var day = dictionary.Lookup(dayWord);
-        if (day.Length > 0) AddLabel(sidebar, day[0].Definition, new Font("Segoe UI", 10), colors.Ink, width);
-        AddButton(sidebar, "Explore word →", () => ShowWord(dayWord));
-        AddLabel(sidebar, " ", new Font("Segoe UI", 5), colors.Muted, width, 3);
-        LabelSmall(sidebar, "EXPLORE", width);
-        AddLabel(sidebar, "Browse A–Z", new Font("Georgia", 19), colors.Ink, width);
+        if (day.Length > 0) AddLabel(dayCard, day[0].Definition, new Font("Segoe UI", 10), cream, inner);
+        var explore = AddButton(dayCard, "Explore word →", () => ShowWord(dayWord));
+        explore.ButtonFill = colors.Highlight;
+        explore.ButtonInk = Color.FromArgb(17,17,17);
+        explore.ButtonBorder = colors.Highlight;
+        var browseCard = MakeCard(colors.Paper);
+        LabelSmall(browseCard, "EXPLORE", inner);
+        AddLabel(browseCard, "Browse A–Z", new Font("Georgia", 19), colors.Ink, inner);
         var grid = new TableLayoutPanel {
-            Width = width, Height = 140, ColumnCount = 7, RowCount = 4,
+            Width = inner, Height = 140, ColumnCount = 7, RowCount = 4,
             Margin = new Padding(0), BackColor = colors.Paper
         };
         for (int i = 0; i < 7; i++) grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / 7));
@@ -435,7 +501,7 @@ internal sealed class FullForm : Form
             int n = c - 'a';
             grid.Controls.Add(b, n % 7, n / 7);
         }
-        sidebar.Controls.Add(grid);
+        browseCard.Controls.Add(grid);
     }
 
     private static void Copy(string text)
@@ -461,7 +527,7 @@ internal sealed class FullForm : Form
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing) resizeTimer.Dispose();
+        if (disposing) { resizeTimer.Dispose(); themeMenu.Dispose(); }
         base.Dispose(disposing);
     }
 }

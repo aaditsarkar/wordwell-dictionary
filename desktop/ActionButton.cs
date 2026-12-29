@@ -23,14 +23,9 @@ internal sealed class ActionButton : Button
 
     protected override void OnPaint(PaintEventArgs e)
     {
-        Color fill = hovered && Enabled ? ControlPaint.Light(ButtonFill, .08f) : ButtonFill;
-        using var brush = new SolidBrush(fill);
-        e.Graphics.FillRectangle(brush, ClientRectangle);
-        if (BorderVisible)
-        {
-            using var pen = new Pen(ButtonBorder);
-            e.Graphics.DrawRectangle(pen, 0, 0, Math.Max(0, Width - 1), Math.Max(0, Height - 1));
-        }
+        Color fill = hovered && Enabled ? ControlPaint.Light(ButtonFill, .12f) : ButtonFill;
+        e.Graphics.Clear(Parent?.BackColor ?? BackColor);
+        Visuals.PaintCard(e.Graphics, ClientRectangle, fill, BorderVisible ? ButtonBorder : fill, 8);
         TextRenderer.DrawText(e.Graphics, Text, Font, ClientRectangle,
             Enabled ? ButtonInk : DisabledInk,
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);

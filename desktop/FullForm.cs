@@ -4,6 +4,7 @@ internal sealed class FullForm : Form, IMessageFilter
 {
     private readonly DictionaryStore dictionary;
     private readonly DesktopSettings settings;
+    private readonly Icon? ownedIcon;
     private readonly TableLayoutPanel root = new(), body = new();
     private readonly FlowLayoutPanel toolbar = new(), sidebar = new();
     private readonly DictionaryFlowPanel content = new();
@@ -32,10 +33,12 @@ internal sealed class FullForm : Form, IMessageFilter
     private readonly string dayWord;
     public event Action? QuickRequested;
 
-    public FullForm(DictionaryStore dictionary, DesktopSettings settings)
+    public FullForm(DictionaryStore dictionary, DesktopSettings settings, Icon? icon = null)
     {
         this.dictionary = dictionary;
         this.settings = settings;
+        ownedIcon = icon == null ? Program.LoadIcon() : null;
+        Icon = icon ?? ownedIcon;
         colors = Palette.For(settings.IsDark());
         string[] days = ["serendipity","eloquent","resilient","luminous","mellifluous","verdant","ephemeral",
             "benevolent","lucid","tranquil","sublime","vivid","harmony","fortitude","candid","radiant",
@@ -204,7 +207,7 @@ internal sealed class FullForm : Form, IMessageFilter
             flow.Margin = new Padding(0, 0, 12, 0);
         }
         contentCard.Dock = DockStyle.Fill;
-        contentCard.Padding = new Padding(1);
+        contentCard.Padding = new Padding(8);
         contentCard.Margin = new Padding(0, 0, 12, 0);
         content.Margin = Padding.Empty;
         contentViewport = new DictionaryViewport(content) { Dock = DockStyle.Fill };
@@ -248,7 +251,7 @@ internal sealed class FullForm : Form, IMessageFilter
         { c.BackColor = colors.Paper; c.ForeColor = colors.Ink; }
         content.BackColor = colors.Paper;
         contentCard.BackColor = colors.Paper;
-        contentCard.BorderColor = colors.Line;
+        contentCard.BorderColor = Visuals.Mix(colors.Line, colors.Muted, .35f);
         contentViewport.SetPalette(colors);
         sidebarViewport.SetPalette(colors, true);
         searchFrame.BackColor = colors.Paper;
@@ -743,7 +746,7 @@ internal sealed class FullForm : Form, IMessageFilter
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing) { Application.RemoveMessageFilter(this); resizeTimer.Dispose(); themeMenu.Dispose(); }
+        if (disposing) { Application.RemoveMessageFilter(this); resizeTimer.Dispose(); themeMenu.Dispose(); ownedIcon?.Dispose(); }
         base.Dispose(disposing);
     }
 }

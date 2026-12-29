@@ -1,22 +1,24 @@
 namespace WordwellDesktop;
 
-internal sealed class MiniForm : Form
+internal sealed partial class MiniForm : Form, IMessageFilter
 {
     private readonly DictionaryStore dictionary;
     private readonly DesktopSettings settings;
     private readonly TableLayoutPanel layout = new();
-    private readonly TextBox search = new();
+    private readonly DictionarySearchBox search = new();
     private readonly RoundedPanel searchFrame = new();
     private readonly SearchGlyph searchGlyph = new();
     private readonly ListBox suggestions = new();
-    private readonly RichTextBox result = new();
+    private readonly DictionaryFlowPanel result = new();
+    private readonly DictionaryViewport resultViewport;
     private readonly Label brand = new();
     private readonly BrandMark mark = new();
     private readonly ActionButton close = new(), copy = new(), full = new();
     private readonly System.Windows.Forms.Timer preview = new() { Interval = 180 };
     private readonly Panel header = new(), actions = new();
     private IntPtr previous;
-    private bool choosing, hiding, dark;
+    private bool choosing, hiding, dark, suggestionChosen;
+    private int wheelRemainder;
     private bool renderingPreview;
     private string displayed = "", shortcut = "Ctrl + W";
     public event Action<string>? ExpandRequested;
@@ -39,11 +41,11 @@ internal sealed class MiniForm : Form
         layout.ColumnCount = 1;
         layout.RowCount = 5;
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 40));
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 0));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 46));
         Controls.Add(layout);
 
         header.Dock = DockStyle.Fill;
@@ -64,7 +66,9 @@ internal sealed class MiniForm : Form
         header.Controls.Add(close);
         full.Text = "Expand ↗";
         full.Font = WordwellFonts.Get("Segoe UI", 9);
-        full.Size = new Size(78, 28);
+        full.Size = new Size(90, 32);
+        full.Top = 2;
+        close.Top = 2;
         full.AccessibleName = "Expand to full Wordwell app";
         full.Anchor = AnchorStyles.Top | AnchorStyles.Right;
         full.Location = new Point(310, 0);
@@ -86,6 +90,7 @@ internal sealed class MiniForm : Form
         search.PlaceholderText = "Search a word…";
         search.AccessibleName = "Search dictionary";
         search.TextChanged += (_, _) => SearchChanged();
+        search.HandleNavigation = HandleSearchNavigation;
         searchFrame.Dock = DockStyle.Fill;
         searchFrame.Margin = new Padding(0, 3, 0, 4);
         searchFrame.Padding = new Padding(11, 6, 11, 4);
@@ -117,19 +122,18 @@ internal sealed class MiniForm : Form
         suggestions.MouseClick += (_, _) => { if (suggestions.SelectedItem is string word) Choose(word); };
         layout.Controls.Add(suggestions, 0, 2);
 
-        result.Dock = DockStyle.Fill;
-        result.BorderStyle = BorderStyle.None;
-        result.ReadOnly = true;
-        result.DetectUrls = false;
-        result.Font = WordwellFonts.Get("Segoe UI", 11);
-        result.TabStop = false;
-        layout.Controls.Add(result, 0, 3);
+        result.FlowDirection = FlowDirection.TopDown;
+        result.WrapContents = false;
+        result.Padding = new Padding(3, 8, 3, 5);
+        resultViewport = new DictionaryViewport(result) { Dock = DockStyle.Fill, Margin = Padding.Empty };
+        layout.Controls.Add(resultViewport, 0, 3);
+        resultViewport.Resize += (_, _) => ResizeResultLabels();
 
         actions.Dock = DockStyle.Fill;
         copy.Text = "Copy definition";
         copy.Font = WordwellFonts.Get("Segoe UI", 9);
-        copy.Size = new Size(112, 29);
-        copy.Top = 5;
+        copy.Size = new Size(144, 34);
+        copy.Top = 6;
         actions.Controls.Add(copy);
         copy.Left = 0;
         copy.Click += (_, _) => CopyDefinition();
@@ -145,6 +149,7 @@ internal sealed class MiniForm : Form
         };
         ApplyColors();
         ShowHint();
+        Application.AddMessageFilter(this);
     }
 
     public void SetShortcut(string text) { shortcut = text; if (displayed.Length == 0) ShowHint(); }
@@ -161,14 +166,48 @@ internal sealed class MiniForm : Form
         using var bitmap = new Bitmap(Width, Height);
         DrawToBitmap(bitmap, new Rectangle(Point.Empty, bitmap.Size));
         bitmap.Save(file, System.Drawing.Imaging.ImageFormat.Png);
+        Choose("break");
+        resultViewport.ScrollToOffset(250);
+        Application.DoEvents();
+        using var scrolled = new Bitmap(Width, Height);
+        using (var graphics = Graphics.FromImage(scrolled))
+        {
+            var dc = graphics.GetHdc();
+            try { if (!Native.PrintWindow(Handle, dc, 2)) throw new InvalidOperationException("Could not capture quick search."); }
+            finally { graphics.ReleaseHdc(dc); }
+        }
+        scrolled.Save(Path.ChangeExtension(file, "scrolled.png"), System.Drawing.Imaging.ImageFormat.Png);
         Hide();
+    }
+
+    internal bool TestScrollingAndKeys()
+    {
+        renderingPreview = true;
+        StartPosition = FormStartPosition.Manual;
+        Location = new Point(-10000, -10000);
+        Show();
+        Application.DoEvents();
+        Choose("break");
+        bool scrollable = resultViewport.MaximumOffset > 0;
+        resultViewport.TestScrollBarKey(Keys.End);
+        bool end = resultViewport.LastItemVisible;
+        resultViewport.TestScrollBarKey(Keys.Home);
+        bool buttonsFit = actions.ClientRectangle.Contains(copy.Bounds) &&
+            header.ClientRectangle.Contains(full.Bounds) && header.ClientRectangle.Contains(close.Bounds);
+        search.Text = "run";
+        var matches = dictionary.Suggest("run");
+        bool down = search.TestNavigationKey(Keys.Down);
+        bool enter = search.TestNavigationKey(Keys.Enter);
+        bool chosen = matches.Length > 1 && displayed == matches[1];
+        Hide();
+        return scrollable && end && buttonsFit && down && enter && chosen;
     }
 
     internal bool TestLookup()
     {
         search.Text = "eloquent";
         Choose("eloquent");
-        return displayed == "eloquent" && result.Text.Contains("adjective") && copy.Enabled;
+        return displayed == "eloquent" && result.Controls.Cast<Control>().Any(c => c.Text.Contains("adjective")) && copy.Enabled;
     }
 
     internal bool TestExpand()
@@ -191,7 +230,7 @@ internal sealed class MiniForm : Form
         brand.ForeColor = fg;
         mark.BackColor = bg;
         mark.Invalidate();
-        foreach (Control c in new Control[] { layout, header, actions, search, suggestions, result, close, copy, full })
+        foreach (Control c in new Control[] { layout, header, actions, search, suggestions, close, copy, full })
         {
             c.BackColor = bg;
             c.ForeColor = fg;
@@ -202,6 +241,7 @@ internal sealed class MiniForm : Form
         searchGlyph.BackColor = palette.Paper;
         searchGlyph.ForeColor = accent;
         searchFrame.Invalidate();
+        resultViewport.SetPalette(palette, true);
         foreach (Button b in new[] { close, copy, full })
         {
             b.FlatStyle = FlatStyle.Flat;
@@ -223,22 +263,9 @@ internal sealed class MiniForm : Form
         Invalidate();
     }
 
-    private void ShowHint()
-    {
-        result.Clear();
-        result.SelectionColor = ForeColor;
-        result.SelectionFont = WordwellFonts.Get("Georgia", 17);
-        result.AppendText("\nQuick dictionary\n");
-        result.SelectionFont = WordwellFonts.Get("Segoe UI", 11);
-        result.SelectionColor = Palette.For(dark).Muted;
-        result.AppendText("\nType a word to see definitions and related words.\n\nEnter selects a result · Esc closes search\n\n" + shortcut);
-        copy.Enabled = false;
-        copy.Visible = false;
-        full.Enabled = true;
-    }
-
     private void SetSuggestions(string[] words)
     {
+        suggestionChosen = false;
         suggestions.BeginUpdate();
         suggestions.Items.Clear();
         suggestions.Items.AddRange(words.Take(5).ToArray());
@@ -270,49 +297,6 @@ internal sealed class MiniForm : Form
         search.Focus();
     }
 
-    private void Display(string word)
-    {
-        var senses = dictionary.Lookup(word);
-        displayed = senses.Length > 0 ? word : "";
-        result.Clear();
-        result.SelectionColor = ForeColor;
-        result.SelectionFont = WordwellFonts.Get("Georgia", 20, FontStyle.Regular);
-        result.AppendText(word + "\n");
-        if (senses.Length == 0)
-        {
-            result.SelectionFont = WordwellFonts.Get("Segoe UI", 11);
-            result.AppendText("No exact match. Try another spelling.");
-        }
-        else
-        {
-            for (int i = 0; i < Math.Min(senses.Length, 4); i++)
-            {
-                var s = senses[i];
-                result.SelectionColor = Palette.For(dark).Accent;
-                result.SelectionFont = WordwellFonts.Get("Georgia", 11, FontStyle.Italic);
-                result.AppendText("\n" + s.Part + " · " + (i + 1) + "\n");
-                result.SelectionColor = ForeColor;
-                result.SelectionFont = WordwellFonts.Get("Segoe UI", 11);
-                result.AppendText(s.Definition + "\n");
-                if (s.Examples.Length > 0)
-                {
-                    result.SelectionFont = WordwellFonts.Get("Georgia", 10, FontStyle.Italic);
-                    result.AppendText("“" + s.Examples[0] + "”\n");
-                }
-            }
-            var related = senses.SelectMany(s => s.Synonyms).Distinct().Take(6).ToArray();
-            if (related.Length > 0)
-            {
-                result.SelectionFont = WordwellFonts.Get("Segoe UI", 10);
-                result.AppendText("\nRelated: " + string.Join(", ", related));
-            }
-        }
-        result.SelectionStart = 0;
-        result.ScrollToCaret();
-        copy.Enabled = displayed.Length > 0;
-        copy.Visible = displayed.Length > 0;
-    }
-
     protected override void OnResize(EventArgs e)
     {
         base.OnResize(e);
@@ -336,21 +320,50 @@ internal sealed class MiniForm : Form
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
     {
         if (keyData == Keys.Escape) { HidePopup(true); return true; }
-        if (keyData == Keys.Enter)
+        return base.ProcessCmdKey(ref msg, keyData);
+    }
+
+    private bool HandleSearchNavigation(Keys key)
+    {
+        if (key == Keys.Escape) { HidePopup(true); return true; }
+        if (key == Keys.Enter)
         {
             string query = search.Text.Trim().ToLowerInvariant();
-            if (dictionary.Contains(query)) Choose(query);
+            if (suggestionChosen && suggestions.SelectedItem is string chosen) Choose(chosen);
+            else if (dictionary.Contains(query)) Choose(query);
             else if (suggestions.SelectedItem is string word) Choose(word);
             else if (query.Length > 0) { SetSuggestions([]); Display(query); }
             return true;
         }
-        if ((keyData == Keys.Down || keyData == Keys.Up) && suggestions.Items.Count > 0)
+        if (suggestions.Items.Count > 0 && key is Keys.Down or Keys.Up or Keys.PageDown or Keys.PageUp)
         {
-            int delta = keyData == Keys.Down ? 1 : -1;
-            suggestions.SelectedIndex = Math.Clamp(suggestions.SelectedIndex + delta, 0, suggestions.Items.Count - 1);
+            int step = key is Keys.PageDown or Keys.PageUp ? 5 : 1;
+            if (key is Keys.Up or Keys.PageUp) step = -step;
+            suggestions.SelectedIndex = Math.Clamp(suggestions.SelectedIndex + step, 0, suggestions.Items.Count - 1);
+            suggestionChosen = true;
             return true;
         }
-        return base.ProcessCmdKey(ref msg, keyData);
+        if (key is Keys.PageDown or Keys.PageUp && resultViewport.MaximumOffset > 0)
+        {
+            resultViewport.ScrollToOffset(resultViewport.ScrollOffset +
+                (key == Keys.PageDown ? 1 : -1) * resultViewport.ClientSize.Height * 4 / 5);
+            return true;
+        }
+        return false;
+    }
+
+    public bool PreFilterMessage(ref Message message)
+    {
+        if (message.Msg != 0x020A || !Visible || !ContainsFocus ||
+            !resultViewport.RectangleToScreen(resultViewport.ClientRectangle).Contains(Cursor.Position) ||
+            resultViewport.MaximumOffset == 0) return false;
+        wheelRemainder += unchecked((short)((long)message.WParam >> 16));
+        int notches = wheelRemainder / 120;
+        wheelRemainder %= 120;
+        int lines = SystemInformation.MouseWheelScrollLines;
+        int distance = lines < 0 ? resultViewport.ClientSize.Height * 4 / 5 : lines * Font.Height;
+        resultViewport.ScrollToOffset(resultViewport.ScrollOffset - notches * distance);
+        return true;
     }
 
     public void Toggle()
@@ -360,7 +373,7 @@ internal sealed class MiniForm : Form
         {
             previous = Native.GetForegroundWindow();
             ApplyColors();
-            if (displayed.Length == 0) ShowHint();
+            if (displayed.Length == 0) ShowHint(); else Display(displayed);
             var screen = previous != IntPtr.Zero ? Screen.FromHandle(previous) : Screen.FromPoint(Cursor.Position);
             var area = screen.WorkingArea;
             Location = new Point(area.Left + (area.Width - Width) / 2, area.Top + Math.Max(12, (area.Height - Height) / 3));
@@ -400,7 +413,7 @@ internal sealed class MiniForm : Form
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing) preview.Dispose();
+        if (disposing) { Application.RemoveMessageFilter(this); preview.Dispose(); }
         base.Dispose(disposing);
     }
 }

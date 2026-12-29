@@ -16,6 +16,9 @@ internal static class WordwellFonts
 
 internal static class Visuals
 {
+    internal static Color Mix(Color a, Color b, float amount) => Color.FromArgb(
+        (int)(a.R + (b.R - a.R) * amount), (int)(a.G + (b.G - a.G) * amount),
+        (int)(a.B + (b.B - a.B) * amount));
     internal static GraphicsPath Round(Rectangle r, int radius)
     {
         var path = new GraphicsPath();
@@ -88,25 +91,19 @@ internal sealed class DictionarySearchBox : TextBox
 
 internal sealed class BrandMark : Control
 {
+    private static readonly Lazy<Bitmap> Logo = new(() => {
+        using var stream = typeof(BrandMark).Assembly.GetManifestResourceStream("Wordwell.Logo.png")
+            ?? throw new InvalidOperationException("Wordwell logo is missing.");
+        using var image = Image.FromStream(stream);
+        return new Bitmap(image);
+    });
     public BrandMark() { Size = new Size(32, 32); TabStop = false; }
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
-        g.SmoothingMode = SmoothingMode.AntiAlias;
-        using var shape = Visuals.Round(new Rectangle(0, 0, Width - 1, Height - 1), 9);
-        using var orange = new SolidBrush(ColorTranslator.FromHtml("#D9541E"));
-        g.FillPath(orange, shape);
-        g.ScaleTransform(Width / 40f, Height / 40f);
-        using var pen = new Pen(Color.FromArgb(17,17,17), 2f) { LineJoin = LineJoin.Round };
-        using var book = new GraphicsPath();
-        book.AddBezier(8, 12, 13, 11, 17, 12, 20, 15);
-        book.AddBezier(20, 15, 23, 12, 27, 11, 32, 12);
-        book.AddLine(32, 12, 32, 27);
-        book.AddBezier(32, 27, 27, 26, 23, 27, 20, 30);
-        book.AddBezier(20, 30, 17, 27, 13, 26, 8, 27);
-        book.CloseFigure();
-        g.DrawPath(pen, book);
-        g.DrawLine(pen, 20, 15, 20, 30);
+        g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+        g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+        g.DrawImage(Logo.Value, ClientRectangle);
     }
 }
 

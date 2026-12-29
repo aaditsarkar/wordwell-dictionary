@@ -54,6 +54,7 @@ internal static class Program
                 _ = form.Handle;
                 bool preview = form.TestLookup();
                 bool expandEvent = form.TestExpand();
+                bool miniScrollingAndKeys = form.TestScrollingAndKeys();
                 using var full = new FullForm(dictionary, new DesktopSettings());
                 _ = full.Handle;
                 full.OpenQuery("resilient");
@@ -64,8 +65,8 @@ internal static class Program
                     HotkeySpec.Parse("0:87") == null;
                 using var picker = new ShortcutDialog(HotkeySpec.Default, true);
                 bool pickerDefault = picker.Choice == HotkeySpec.Default;
-                File.WriteAllText(args[1], JsonSerializer.Serialize(new { lookup, suggest, registered, windowsError, fallback, fallbackError, dispatched, preview, expandEvent, expanded, navigation, scrollingAndKeys, shortcutRoundTrip, pickerDefault }));
-                if (!(lookup && suggest && dispatched && preview && expandEvent && expanded && navigation && scrollingAndKeys && shortcutRoundTrip && pickerDefault))
+                File.WriteAllText(args[1], JsonSerializer.Serialize(new { lookup, suggest, registered, windowsError, fallback, fallbackError, dispatched, preview, expandEvent, miniScrollingAndKeys, expanded, navigation, scrollingAndKeys, shortcutRoundTrip, pickerDefault }));
+                if (!(lookup && suggest && dispatched && preview && expandEvent && miniScrollingAndKeys && expanded && navigation && scrollingAndKeys && shortcutRoundTrip && pickerDefault))
                     Environment.ExitCode = 1;
             }
             catch (Exception ex) { File.WriteAllText(args[1], ex.ToString()); Environment.ExitCode = 1; }
@@ -144,7 +145,7 @@ internal sealed class WordwellContext : ApplicationContext
     {
         if (fullForm == null || fullForm.IsDisposed)
         {
-            fullForm = new FullForm(dictionary, settings) { Icon = icon };
+            fullForm = new FullForm(dictionary, settings, icon);
             fullForm.QuickRequested += () => form.Toggle();
         }
         fullForm.Show();

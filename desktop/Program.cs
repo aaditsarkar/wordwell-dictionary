@@ -126,8 +126,14 @@ internal sealed class WordwellContext : ApplicationContext
         menu.Items.Add("Open quick search", null, (_, _) => form.Toggle());
         shortcut = new ToolStripMenuItem("Change keyboard shortcut…", null, (_, _) => ChangeShortcut());
         menu.Items.Add(shortcut);
+        #if STORE_PACKAGE
+        startup = new ToolStripMenuItem("Start with Windows") { CheckOnClick = false, Enabled = false };
+        menu.Opening += async (_, _) => await RefreshStoreStartup();
+        startup.Click += async (_, _) => await SetStoreStartup(!startup.Checked);
+        #else
         startup = new ToolStripMenuItem("Start with Windows") { Checked = IsStartupEnabled(), CheckOnClick = false };
         startup.Click += (_, _) => SetStartup(!startup.Checked);
+        #endif
         menu.Items.Add(startup);
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Exit Wordwell", null, (_, _) => ExitThread());
@@ -178,6 +184,34 @@ internal sealed class WordwellContext : ApplicationContext
             return;
         }
     }
+    #if STORE_PACKAGE
+    private async Task RefreshStoreStartup()
+    {
+        try
+        {
+            var task = await Windows.ApplicationModel.StartupTask.GetAsync("WordwellStartup");
+            startup.Checked = task.State is Windows.ApplicationModel.StartupTaskState.Enabled
+                or Windows.ApplicationModel.StartupTaskState.EnabledByPolicy;
+            startup.Enabled = task.State is Windows.ApplicationModel.StartupTaskState.Enabled
+                or Windows.ApplicationModel.StartupTaskState.Disabled;
+        }
+        catch { startup.Enabled = false; }
+    }
+
+    private async Task SetStoreStartup(bool enabled)
+    {
+        try
+        {
+            var task = await Windows.ApplicationModel.StartupTask.GetAsync("WordwellStartup");
+            if (enabled) await task.RequestEnableAsync();
+            else task.Disable();
+            await RefreshStoreStartup();
+            if (startup.Checked != enabled)
+                MessageBox.Show("Manage Wordwell in Windows Settings > Apps > Startup.", "Wordwell");
+        }
+        catch (Exception ex) { MessageBox.Show("Could not change startup settings.\n" + ex.Message, "Wordwell"); }
+    }
+    #else
     private static bool IsStartupEnabled()
     {
         using var key = Registry.CurrentUser.OpenSubKey(RunKey);
@@ -195,6 +229,7 @@ internal sealed class WordwellContext : ApplicationContext
         }
         catch (Exception ex) { MessageBox.Show("Could not change startup settings.\n" + ex.Message, "Wordwell"); }
     }
+    #endif
     protected override void ExitThreadCore()
     {
         hotkey.Dispose();

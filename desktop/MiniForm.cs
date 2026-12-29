@@ -48,14 +48,14 @@ internal sealed class MiniForm : Form
 
         header.Dock = DockStyle.Fill;
         brand.Text = "Wordwell";
-        brand.Font = new Font("Segoe UI", 17, FontStyle.Bold);
+        brand.Font = WordwellFonts.Get("Segoe UI", 17, FontStyle.Bold);
         brand.AutoSize = true;
         brand.Location = new Point(42, 0);
         mark.Location = new Point(0, 2);
         header.Controls.Add(mark);
         header.Controls.Add(brand);
         close.Text = "×";
-        close.Font = new Font("Segoe UI", 15);
+        close.Font = WordwellFonts.Get("Segoe UI", 15);
         close.Size = new Size(30, 29);
         close.Anchor = AnchorStyles.Top | AnchorStyles.Right;
         close.Location = new Point(400, 0);
@@ -63,7 +63,7 @@ internal sealed class MiniForm : Form
         close.Click += (_, _) => HidePopup(true);
         header.Controls.Add(close);
         full.Text = "Expand ↗";
-        full.Font = new Font("Segoe UI", 9);
+        full.Font = WordwellFonts.Get("Segoe UI", 9);
         full.Size = new Size(78, 28);
         full.AccessibleName = "Expand to full Wordwell app";
         full.Anchor = AnchorStyles.Top | AnchorStyles.Right;
@@ -81,7 +81,7 @@ internal sealed class MiniForm : Form
         layout.Controls.Add(header, 0, 0);
 
         search.Dock = DockStyle.Fill;
-        search.Font = new Font("Segoe UI", 13);
+        search.Font = WordwellFonts.Get("Segoe UI", 13);
         search.BorderStyle = BorderStyle.None;
         search.PlaceholderText = "Search a word…";
         search.AccessibleName = "Search dictionary";
@@ -98,7 +98,7 @@ internal sealed class MiniForm : Form
 
         suggestions.Dock = DockStyle.Fill;
         suggestions.BorderStyle = BorderStyle.FixedSingle;
-        suggestions.Font = new Font("Segoe UI", 11);
+        suggestions.Font = WordwellFonts.Get("Segoe UI", 11);
         suggestions.DrawMode = DrawMode.OwnerDrawFixed;
         suggestions.ItemHeight = 26;
         suggestions.DrawItem += (_, e) => {
@@ -121,13 +121,13 @@ internal sealed class MiniForm : Form
         result.BorderStyle = BorderStyle.None;
         result.ReadOnly = true;
         result.DetectUrls = false;
-        result.Font = new Font("Segoe UI", 11);
+        result.Font = WordwellFonts.Get("Segoe UI", 11);
         result.TabStop = false;
         layout.Controls.Add(result, 0, 3);
 
         actions.Dock = DockStyle.Fill;
         copy.Text = "Copy definition";
-        copy.Font = new Font("Segoe UI", 9);
+        copy.Font = WordwellFonts.Get("Segoe UI", 9);
         copy.Size = new Size(112, 29);
         copy.Top = 5;
         actions.Controls.Add(copy);
@@ -227,9 +227,9 @@ internal sealed class MiniForm : Form
     {
         result.Clear();
         result.SelectionColor = ForeColor;
-        result.SelectionFont = new Font("Georgia", 17);
+        result.SelectionFont = WordwellFonts.Get("Georgia", 17);
         result.AppendText("\nQuick dictionary\n");
-        result.SelectionFont = new Font("Segoe UI", 11);
+        result.SelectionFont = WordwellFonts.Get("Segoe UI", 11);
         result.SelectionColor = Palette.For(dark).Muted;
         result.AppendText("\nType a word to see definitions and related words.\n\nEnter selects a result · Esc closes search\n\n" + shortcut);
         copy.Enabled = false;
@@ -276,11 +276,11 @@ internal sealed class MiniForm : Form
         displayed = senses.Length > 0 ? word : "";
         result.Clear();
         result.SelectionColor = ForeColor;
-        result.SelectionFont = new Font("Georgia", 20, FontStyle.Regular);
+        result.SelectionFont = WordwellFonts.Get("Georgia", 20, FontStyle.Regular);
         result.AppendText(word + "\n");
         if (senses.Length == 0)
         {
-            result.SelectionFont = new Font("Segoe UI", 11);
+            result.SelectionFont = WordwellFonts.Get("Segoe UI", 11);
             result.AppendText("No exact match. Try another spelling.");
         }
         else
@@ -289,21 +289,21 @@ internal sealed class MiniForm : Form
             {
                 var s = senses[i];
                 result.SelectionColor = Palette.For(dark).Accent;
-                result.SelectionFont = new Font("Georgia", 11, FontStyle.Italic);
+                result.SelectionFont = WordwellFonts.Get("Georgia", 11, FontStyle.Italic);
                 result.AppendText("\n" + s.Part + " · " + (i + 1) + "\n");
                 result.SelectionColor = ForeColor;
-                result.SelectionFont = new Font("Segoe UI", 11);
+                result.SelectionFont = WordwellFonts.Get("Segoe UI", 11);
                 result.AppendText(s.Definition + "\n");
                 if (s.Examples.Length > 0)
                 {
-                    result.SelectionFont = new Font("Georgia", 10, FontStyle.Italic);
+                    result.SelectionFont = WordwellFonts.Get("Georgia", 10, FontStyle.Italic);
                     result.AppendText("“" + s.Examples[0] + "”\n");
                 }
             }
             var related = senses.SelectMany(s => s.Synonyms).Distinct().Take(6).ToArray();
             if (related.Length > 0)
             {
-                result.SelectionFont = new Font("Segoe UI", 10);
+                result.SelectionFont = WordwellFonts.Get("Segoe UI", 10);
                 result.AppendText("\nRelated: " + string.Join(", ", related));
             }
         }

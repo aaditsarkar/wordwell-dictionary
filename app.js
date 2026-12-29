@@ -29,7 +29,7 @@ const icons = {
   sound:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-5v16l-5-5H3zM16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/></svg>'
 };
 const storage = {
-  read(){try{return JSON.parse(localStorage.getItem('wordwell-saved')||'[]')}catch{return []}},
+  read(){try{const value=JSON.parse(localStorage.getItem('wordwell-saved')||'[]');return Array.isArray(value)?[...new Set(value.filter(w=>typeof w==='string'&&/^[a-z][a-z '-]{0,65}$/.test(w)))]:[]}catch{return []}},
   write(v){try{localStorage.setItem('wordwell-saved',JSON.stringify(v));return true}catch{return false}}
 };
 let saved = storage.read();
@@ -41,6 +41,16 @@ const dayWord=dailyWords[Math.floor(Date.now()/86400000)%dailyWords.length];
 function toast(message){$('toast').textContent=message;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,3000)}
 function title(s){return s.charAt(0).toUpperCase()+s.slice(1)}
 function updateCount(){$('savedCount').textContent=saved.length}
+window.addEventListener('storage',e=>{
+  if(e.key!=='wordwell-saved'&&e.key!==null)return;
+  saved=storage.read();updateCount();
+  if(view==='saved')showSaved();
+  else if($('saveWord')){
+    const b=$('saveWord'),exists=saved.includes(current);
+    b.setAttribute('aria-pressed',String(exists));
+    b.title=exists?'Remove saved word':'Save word';b.setAttribute('aria-label',b.title);
+  }
+});
 function nav(mode){view=mode;$('dictionaryNav').classList.toggle('active',mode!=='saved');$('savedNav').classList.toggle('active',mode==='saved')}
 async function getShard(letter){
   if(!shards.has(letter)) shards.set(letter,fetch('./data/'+letter+'.json').then(r=>{if(!r.ok)throw Error('Dictionary unavailable');return r.json()}).catch(e=>{shards.delete(letter);throw e}));
@@ -48,7 +58,7 @@ async function getShard(letter){
 }
 function setRoute(key,value){const hash='#'+key+'='+encodeURIComponent(value);if(location.hash!==hash)location.hash=hash;else route()}
 function openWord(w){w=w.trim().toLowerCase();if(!w)return;hideSuggestions();$('searchInput').value=w;setRoute('word',w)}
-function hideSuggestions(){$('suggestions').hidden=true;$('searchInput').setAttribute('aria-expanded','false');selected=-1}
+function hideSuggestions(){$('suggestions').hidden=true;$('searchInput').setAttribute('aria-expanded','false');$('searchInput').removeAttribute('aria-activedescendant');selected=-1}
 function revealPanel(){
   const panel=$('mainPanel');
   panel.classList.remove('is-entering');
@@ -58,10 +68,19 @@ function revealPanel(){
 function suggestions(){
   const q=$('searchInput').value.trim().toLowerCase();
   if(!q||!words.length){hideSuggestions();return}
-  const matches=words.filter(w=>w.startsWith(q)).slice(0,8);
+  // The index is sorted. Find the first prefix match without scanning every word.
+  let lo=0, hi=words.length;
+  while(lo<hi){const mid=(lo+hi)>>>1;if(words[mid]<q)lo=mid+1;else hi=mid}
+  const matches=[];
+  for(let i=lo;i<words.length&&matches.length<8&&words[i].startsWith(q);i++)matches.push(words[i]);
   if(!matches.length){hideSuggestions();return}
   $('suggestions').innerHTML=matches.map(w=>'<button type="button" data-suggest="'+esc(w)+'">'+esc(w)+' <span aria-hidden="true">↗</span></button>').join('');
   $('suggestions').hidden=false;$('searchInput').setAttribute('aria-expanded','true');selected=-1;
+  $('searchInput').removeAttribute('aria-activedescendant');
+  $('suggestions').querySelectorAll('button').forEach((button,i)=>{
+    button.id='suggestion-'+i;button.setAttribute('role','option');
+    button.setAttribute('aria-selected','false');button.tabIndex=-1;
+  });
 }
 function toggleSave(){
   if(!current)return;
@@ -133,8 +152,12 @@ $('searchInput').addEventListener('keydown',e=>{
   if(e.key==='Escape'){hideSuggestions();return}
   if(!buttons.length||$('suggestions').hidden)return;
   if(e.key==='ArrowDown'||e.key==='ArrowUp'){
-    e.preventDefault();selected=(selected+(e.key==='ArrowDown'?1:-1)+buttons.length)%buttons.length;
-    buttons.forEach((b,i)=>b.classList.toggle('selected',i===selected));
+    e.preventDefault();selected=selected<0?(e.key==='ArrowDown'?0:buttons.length-1):(selected+(e.key==='ArrowDown'?1:-1)+buttons.length)%buttons.length;
+    buttons.forEach((b,i)=>{
+      b.classList.toggle('selected',i===selected);
+      b.setAttribute('aria-selected',String(i===selected));
+    });
+    $('searchInput').setAttribute('aria-activedescendant',buttons[selected].id);
   }else if(e.key==='Enter'&&selected>=0){e.preventDefault();openWord(buttons[selected].dataset.suggest)}
 });
 $('dictionaryNav').onclick=()=>{if(location.hash)location.hash='';else route()};

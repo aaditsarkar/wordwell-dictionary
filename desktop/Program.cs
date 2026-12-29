@@ -35,10 +35,10 @@ internal static class Program
                 using var hotkey = new HotkeyWindow();
                 bool dispatched = false;
                 hotkey.Pressed += () => dispatched = true;
-                bool registered = hotkey.Register(true);
+                bool registered = hotkey.Register(HotkeySpec.Default);
                 int windowsError = hotkey.LastError;
                 Native.SendMessage(hotkey.Handle, Native.WmHotkey, (IntPtr)1, IntPtr.Zero);
-                bool fallback = hotkey.Register(false);
+                bool fallback = hotkey.Register(HotkeySpec.Backup);
                 int fallbackError = hotkey.LastError;
                 using var form = new MiniForm(dictionary);
                 _ = form.Handle;

@@ -2,6 +2,18 @@ using System.Drawing.Drawing2D;
 
 namespace WordwellDesktop;
 
+// Fonts used by the dictionary are shared across rendered entries.
+internal static class WordwellFonts
+{
+    private static readonly Dictionary<(string Family, float Size, FontStyle Style), Font> Cache = new();
+    internal static Font Get(string family, float size, FontStyle style = FontStyle.Regular)
+    {
+        var key = (family, size, style);
+        if (!Cache.TryGetValue(key, out var font)) Cache[key] = font = new Font(family, size, style);
+        return font;
+    }
+}
+
 internal static class Visuals
 {
     internal static GraphicsPath Round(Rectangle r, int radius)

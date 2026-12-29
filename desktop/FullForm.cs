@@ -57,7 +57,7 @@ internal sealed class FullForm : Form
 
         header.Dock = DockStyle.Fill;
         brand.Text = "Wordwell";
-        brand.Font = new Font("Segoe UI", 19, FontStyle.Bold);
+        brand.Font = WordwellFonts.Get("Segoe UI", 19, FontStyle.Bold);
         brand.AutoSize = true;
         brand.Location = new Point(43, 1);
         mark.Location = new Point(0, 5);
@@ -88,7 +88,18 @@ internal sealed class FullForm : Form
         foreach (string option in new[] { "System", "Light", "Dark" })
         {
             var item = new ToolStripMenuItem(option);
-            item.Click += (_, _) => { settings.Theme = option; settings.Save(); ApplyTheme(); Render(); };
+            item.Click += (_, _) => {
+                string previousTheme = settings.Theme;
+                settings.Theme = option;
+                if (!settings.Save())
+                {
+                    settings.Theme = previousTheme;
+                    MessageBox.Show("Could not save the theme preference.", "Wordwell");
+                    return;
+                }
+                ApplyTheme();
+                Render();
+            };
             themeMenu.Items.Add(item);
         }
         header.Controls.Add(theme);
@@ -97,20 +108,20 @@ internal sealed class FullForm : Form
 
         hero.Dock = DockStyle.Fill;
         title.Text = "A world of";
-        title.Font = new Font("Segoe UI", 30, FontStyle.Bold);
+        title.Font = WordwellFonts.Get("Segoe UI", 30, FontStyle.Bold);
         title.AutoSize = true;
         title.Location = new Point(0, 1);
         titleAccent.Text = "words.";
-        titleAccent.Font = new Font("Georgia", 32, FontStyle.Italic);
+        titleAccent.Font = WordwellFonts.Get("Georgia", 32, FontStyle.Italic);
         titleAccent.AutoSize = true;
         titleAccent.Location = new Point(TextRenderer.MeasureText(title.Text, title.Font).Width + 8, 0);
         titleLine.Size = new Size(TextRenderer.MeasureText(titleAccent.Text, titleAccent.Font).Width - 7, 3);
         titleLine.Location = new Point(titleAccent.Left + 2, 53);
         subtitle.Text = "Discover definitions, explore synonyms, and build your vocabulary.";
-        subtitle.Font = new Font("Segoe UI", 10);
+        subtitle.Font = WordwellFonts.Get("Segoe UI", 10);
         subtitle.AutoSize = true;
         subtitle.Location = new Point(2, 58);
-        search.Font = new Font("Segoe UI", 13);
+        search.Font = WordwellFonts.Get("Segoe UI", 13);
         search.PlaceholderText = "Search for a word…";
         search.AccessibleName = "Search dictionary";
         search.BorderStyle = BorderStyle.None;
@@ -137,7 +148,7 @@ internal sealed class FullForm : Form
         root.Controls.Add(hero, 0, 1);
         suggestions.Dock = DockStyle.None;
         suggestions.IntegralHeight = false;
-        suggestions.Font = new Font("Segoe UI", 11);
+        suggestions.Font = WordwellFonts.Get("Segoe UI", 11);
         suggestions.BorderStyle = BorderStyle.None;
         suggestions.DrawMode = DrawMode.OwnerDrawFixed;
         suggestions.ItemHeight = 28;
@@ -190,7 +201,7 @@ internal sealed class FullForm : Form
         body.Controls.Add(sidebar, 1, 0);
         root.Controls.Add(body, 0, 3);
         footer.Text = "Wordwell  ·  English definitions from Princeton WordNet";
-        footer.Font = new Font("Segoe UI", 9);
+        footer.Font = WordwellFonts.Get("Segoe UI", 9);
         footer.Dock = DockStyle.Fill;
         footer.TextAlign = ContentAlignment.MiddleLeft;
         root.Controls.Add(footer, 0, 4);
@@ -274,8 +285,8 @@ internal sealed class FullForm : Form
     private ActionButton AddButton(FlowLayoutPanel flow, string text, Action action, int width = 0)
     {
         var b = new ActionButton {
-            Text = text, Font = new Font("Segoe UI", 10), Height = 32,
-            Width = width > 0 ? width : Math.Max(70, TextRenderer.MeasureText(text, new Font("Segoe UI", 10)).Width + 18),
+            Text = text, Font = WordwellFonts.Get("Segoe UI", 10), Height = 32,
+            Width = width > 0 ? width : Math.Max(70, TextRenderer.MeasureText(text, WordwellFonts.Get("Segoe UI", 10)).Width + 18),
             Margin = new Padding(0, 0, 6, 6)
         };
         StyleButton(b);
@@ -287,7 +298,7 @@ internal sealed class FullForm : Form
     private int ContentWidth => Math.Max(180, content.ClientSize.Width - content.Padding.Horizontal - 20);
     private int SideWidth => Math.Max(130, sidebar.ClientSize.Width - sidebar.Padding.Horizontal - 20);
     private void LabelSmall(FlowLayoutPanel flow, string text, int width) =>
-        AddLabel(flow, text, new Font("Segoe UI", 9, FontStyle.Bold), colors.Muted, width, 6);
+        AddLabel(flow, text, WordwellFonts.Get("Segoe UI", 9, FontStyle.Bold), colors.Muted, width, 6);
 
     public void ShowWord(string value)
     {
@@ -355,7 +366,12 @@ internal sealed class FullForm : Form
             suggestions.Width != searchFrame.Width)
             throw new InvalidOperationException("Suggestion overlay is not visible above the app content.");
         using var overlay = new Bitmap(Width, Height);
-        DrawToBitmap(overlay, new Rectangle(Point.Empty, overlay.Size));
+        using (var graphics = Graphics.FromImage(overlay))
+        {
+            var dc = graphics.GetHdc();
+            try { if (!Native.PrintWindow(Handle, dc, 2)) throw new InvalidOperationException("Could not capture the search overlay."); }
+            finally { graphics.ReleaseHdc(dc); }
+        }
         overlay.Save(Path.ChangeExtension(file, "suggestions.png"), System.Drawing.Imaging.ImageFormat.Png);
         Hide();
     }
@@ -445,25 +461,25 @@ internal sealed class FullForm : Form
         else if (mode == "saved")
         {
             LabelSmall(content, "YOUR COLLECTION", ContentWidth);
-            AddLabel(content, "Saved words", new Font("Georgia", 26), colors.Ink, ContentWidth);
+            AddLabel(content, "Saved words", WordwellFonts.Get("Georgia", 26), colors.Ink, ContentWidth);
             if (settings.Saved.Count == 0)
-                AddLabel(content, "Save words from their dictionary entries to find them here.", new Font("Segoe UI", 11), colors.Muted, ContentWidth);
+                AddLabel(content, "Save words from their dictionary entries to find them here.", WordwellFonts.Get("Segoe UI", 11), colors.Muted, ContentWidth);
             else RenderList(settings.Saved, false);
         }
         else if (mode == "browse")
         {
             var list = dictionary.Words.Where(w => w[0] == letter[0]).ToList();
             LabelSmall(content, "BROWSE DICTIONARY", ContentWidth);
-            AddLabel(content, letter.ToUpperInvariant(), new Font("Georgia", 26), colors.Ink, ContentWidth);
-            AddLabel(content, list.Count.ToString("N0") + " entries", new Font("Segoe UI", 10), colors.Muted, ContentWidth);
+            AddLabel(content, letter.ToUpperInvariant(), WordwellFonts.Get("Georgia", 26), colors.Ink, ContentWidth);
+            AddLabel(content, list.Count.ToString("N0") + " entries", WordwellFonts.Get("Segoe UI", 10), colors.Muted, ContentWidth);
             RenderList(list.Take(limit), true);
             if (list.Count > limit) AddButton(content, "Show more", () => { limit += 50; Render(); });
         }
         else
         {
             LabelSmall(content, "SEARCH RESULTS", ContentWidth);
-            AddLabel(content, "No exact match", new Font("Georgia", 26), colors.Ink, ContentWidth);
-            AddLabel(content, "Try another spelling.", new Font("Segoe UI", 11), colors.Muted, ContentWidth);
+            AddLabel(content, "No exact match", WordwellFonts.Get("Georgia", 26), colors.Ink, ContentWidth);
+            AddLabel(content, "Try another spelling.", WordwellFonts.Get("Segoe UI", 11), colors.Muted, ContentWidth);
         }
         var stamp = (colors, SideWidth);
         if (sidebarStamp != stamp)
@@ -480,13 +496,18 @@ internal sealed class FullForm : Form
         if (senses.Length == 0) return;
         LabelSmall(content, "DICTIONARY ENTRY", ContentWidth);
         string heading = char.ToUpperInvariant(word[0]) + word[1..];
-        AddLabel(content, heading, new Font("Georgia", 30), colors.Ink, ContentWidth, 8);
+        AddLabel(content, heading, WordwellFonts.Get("Georgia", 30), colors.Ink, ContentWidth, 8);
         var actions = new FlowLayoutPanel { AutoSize = true, WrapContents = true, BackColor = colors.Paper, Margin = new Padding(0, 0, 0, 10) };
         content.Controls.Add(actions);
         bool saved = settings.Saved.Contains(word);
         AddButton(actions, saved ? "★ Saved" : "☆ Save word", () => {
+            var previous = new List<string>(settings.Saved);
             if (settings.Saved.Contains(word)) settings.Saved.Remove(word); else settings.Saved.Insert(0, word);
-            if (!settings.Save()) MessageBox.Show("Could not save your words to this device.", "Wordwell");
+            if (!settings.Save())
+            {
+                settings.Saved = previous;
+                MessageBox.Show("Could not save your words to this device.", "Wordwell");
+            }
             Render();
         });
         AddButton(actions, "Listen", () => Speak(word));
@@ -494,11 +515,11 @@ internal sealed class FullForm : Form
         for (int i = 0; i < Math.Min(senses.Length, senseLimit); i++)
         {
             var s = senses[i];
-            AddLabel(content, s.Part + " · " + (i + 1), new Font("Georgia", 13, FontStyle.Italic), colors.Accent, ContentWidth, 3);
-            AddLabel(content, s.Definition, new Font("Segoe UI", 12), colors.Ink, ContentWidth, 5);
+            AddLabel(content, s.Part + " · " + (i + 1), WordwellFonts.Get("Georgia", 13, FontStyle.Italic), colors.Accent, ContentWidth, 3);
+            AddLabel(content, s.Definition, WordwellFonts.Get("Segoe UI", 12), colors.Ink, ContentWidth, 5);
             foreach (var example in s.Examples.Take(2))
-                AddLabel(content, "“" + example + "”", new Font("Georgia", 11, FontStyle.Italic), colors.Muted, ContentWidth, 6);
-            AddLabel(content, " ", new Font("Segoe UI", 3), colors.Muted, ContentWidth, 2);
+                AddLabel(content, "“" + example + "”", WordwellFonts.Get("Georgia", 11, FontStyle.Italic), colors.Muted, ContentWidth, 6);
+            AddLabel(content, " ", WordwellFonts.Get("Segoe UI", 3), colors.Muted, ContentWidth, 2);
         }
         if (senses.Length > senseLimit) AddButton(content, "Show all " + senses.Length + " meanings", () => { senseLimit = senses.Length; Render(); });
         var related = senses.SelectMany(s => s.Synonyms).Distinct().Where(dictionary.Contains).Take(14).ToArray();
@@ -542,17 +563,17 @@ internal sealed class FullForm : Form
         var dayCard = MakeCard(colors.Day);
         dayCard.BorderColor = colors.Highlight;
         var cream = ColorTranslator.FromHtml("#F3EEE3");
-        AddLabel(dayCard, "WORD OF THE DAY", new Font("Segoe UI", 9, FontStyle.Bold), ColorTranslator.FromHtml("#f18a5e"), inner, 6);
-        AddLabel(dayCard, char.ToUpperInvariant(dayWord[0]) + dayWord[1..], new Font("Georgia", 21), cream, inner);
+        AddLabel(dayCard, "WORD OF THE DAY", WordwellFonts.Get("Segoe UI", 9, FontStyle.Bold), ColorTranslator.FromHtml("#f18a5e"), inner, 6);
+        AddLabel(dayCard, char.ToUpperInvariant(dayWord[0]) + dayWord[1..], WordwellFonts.Get("Georgia", 21), cream, inner);
         var day = dictionary.Lookup(dayWord);
-        if (day.Length > 0) AddLabel(dayCard, day[0].Definition, new Font("Segoe UI", 10), cream, inner);
+        if (day.Length > 0) AddLabel(dayCard, day[0].Definition, WordwellFonts.Get("Segoe UI", 10), cream, inner);
         var explore = AddButton(dayCard, "Explore word →", () => ShowWord(dayWord));
         explore.ButtonFill = colors.Highlight;
         explore.ButtonInk = Color.FromArgb(17,17,17);
         explore.ButtonBorder = colors.Highlight;
         var browseCard = MakeCard(colors.Paper);
         LabelSmall(browseCard, "EXPLORE", inner);
-        AddLabel(browseCard, "Browse A–Z", new Font("Georgia", 19), colors.Ink, inner);
+        AddLabel(browseCard, "Browse A–Z", WordwellFonts.Get("Georgia", 19), colors.Ink, inner);
         var grid = new TableLayoutPanel {
             Width = inner, Height = 140, ColumnCount = 7, RowCount = 4,
             Margin = new Padding(0), BackColor = colors.Paper
@@ -561,7 +582,7 @@ internal sealed class FullForm : Form
         for (int i = 0; i < 4; i++) grid.RowStyles.Add(new RowStyle(SizeType.Percent, 25));
         foreach (char c in "abcdefghijklmnopqrstuvwxyz")
         {
-            var b = new ActionButton { Text = char.ToUpperInvariant(c).ToString(), Dock = DockStyle.Fill, Margin = new Padding(2), Font = new Font("Segoe UI", 9) };
+            var b = new ActionButton { Text = char.ToUpperInvariant(c).ToString(), Dock = DockStyle.Fill, Margin = new Padding(2), Font = WordwellFonts.Get("Segoe UI", 9) };
             StyleButton(b);
             b.Click += (_, _) => { letter = c.ToString(); mode = "browse"; limit = 50; HideSuggestions(); Render(); };
             int n = c - 'a';

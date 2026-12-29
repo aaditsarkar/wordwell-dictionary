@@ -54,10 +54,10 @@
         <div class="search-area">
           <form id="searchForm" role="search" autocomplete="off">
             <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg>
-            <input id="searchInput" type="search" placeholder="Search for a word..." aria-label="Search for a word" aria-controls="suggestions" aria-expanded="false">
+            <input id="searchInput" type="search" role="combobox" placeholder="Search for a word..." aria-label="Search for a word" aria-autocomplete="list" aria-controls="suggestions" aria-expanded="false">
             <button class="search-btn" type="submit">Search <span aria-hidden="true">→</span></button>
           </form>
-          <div id="suggestions" class="suggestions" hidden></div>
+          <div id="suggestions" class="suggestions" role="listbox" aria-label="Suggested words" hidden></div>
         </div>
         <div class="search-hint">Try <button data-word="serendipity">serendipity</button>, <button data-word="resilient">resilient</button> or <button data-word="eloquent">eloquent</button></div>
       </div>

@@ -387,15 +387,16 @@ internal sealed class FullForm : Form, IMessageFilter
         return scrollable && wheelWorks && endVisible && preserved && reset && down && enter && chosen;
     }
 
-    internal void RenderLongPreview(string file)
+    internal void RenderLongPreview(string file, bool store = false)
     {
         renderingPreview = true;
+        if (store) ClientSize = new Size(1366, 768);
         StartPosition = FormStartPosition.Manual;
         Location = new Point(-10000, -10000);
         ShowInTaskbar = false;
         Show();
         Application.DoEvents();
-        ShowWord("run");
+        ShowWord(store && settings.Theme == "Light" ? "eloquent" : "run");
         senseLimit = int.MaxValue;
         Render();
         Application.DoEvents();

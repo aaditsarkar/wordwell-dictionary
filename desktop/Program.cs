@@ -7,10 +7,24 @@ namespace WordwellDesktop;
 
 internal static class Program
 {
+    #if STORE_PACKAGE
+    private const string ActivationEvent = @"Local\WordwellStoreActivate";
+    internal static EventWaitHandle? ActivationSignal { get; private set; }
+    #endif
     [STAThread]
     static void Main(string[] args)
     {
         ApplicationConfiguration.Initialize();
+        if (args.Length == 2 && args[0] is "--store-preview" or "--store-preview-dark")
+        {
+            try
+            {
+                using var full = new FullForm(new DictionaryStore(), new DesktopSettings { Theme = args[0] == "--store-preview-dark" ? "Dark" : "Light" });
+                full.RenderLongPreview(args[1], true);
+            }
+            catch (Exception ex) { File.WriteAllText(args[1] + ".error.txt", ex.ToString()); Environment.ExitCode = 1; }
+            return;
+        }
         if (args.Length == 2 && args[0] == "--layout-preview")
         {
             try
@@ -73,7 +87,22 @@ internal static class Program
             return;
         }
         using var mutex = new Mutex(true, @"Local\WordwellDesktop", out bool first);
-        if (!first) { MessageBox.Show("Wordwell is already running in the system tray.", "Wordwell"); return; }
+        if (!first)
+        {
+            #if STORE_PACKAGE
+            if (EventWaitHandle.TryOpenExisting(ActivationEvent, out var signal))
+            {
+                using (signal) signal.Set();
+                return;
+            }
+            #endif
+            MessageBox.Show("Wordwell is already running in the system tray.", "Wordwell");
+            return;
+        }
+        #if STORE_PACKAGE
+        using var activation = new EventWaitHandle(false, EventResetMode.AutoReset, ActivationEvent);
+        ActivationSignal = activation;
+        #endif
         try { using var context = new WordwellContext(); Application.Run(context); }
         catch (Exception ex) { MessageBox.Show("Wordwell could not start.\n" + ex.Message, "Wordwell", MessageBoxButtons.OK, MessageBoxIcon.Error); }
     }
@@ -88,6 +117,9 @@ internal static class Program
 
 internal sealed class WordwellContext : ApplicationContext
 {
+    #if STORE_PACKAGE
+    private readonly System.Windows.Forms.Timer activationTimer = new() { Interval = 250 };
+    #endif
     private const string SettingsKey = @"Software\Wordwell\Desktop";
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     private readonly HotkeyWindow hotkey = new();
@@ -144,6 +176,13 @@ internal sealed class WordwellContext : ApplicationContext
             usedFallback ? "Your shortcut is in use. Press " + ShortcutText + " instead." :
             registered ? "Press " + ShortcutText + " to look up a word." : "Shortcut unavailable. Choose a shortcut from the tray menu.",
             ToolTipIcon.Info);
+        #if STORE_PACKAGE
+        activationTimer.Tick += (_, _) => {
+            if (Program.ActivationSignal?.WaitOne(0) == true) OpenFull("");
+        };
+        activationTimer.Start();
+        OpenFull("");
+        #endif
     }
 
     private string ShortcutText => selectedShortcut.Display;
@@ -232,6 +271,10 @@ internal sealed class WordwellContext : ApplicationContext
     #endif
     protected override void ExitThreadCore()
     {
+        #if STORE_PACKAGE
+        activationTimer.Stop();
+        activationTimer.Dispose();
+        #endif
         hotkey.Dispose();
         tray.Visible = false;
         tray.ContextMenuStrip?.Dispose();

@@ -68,13 +68,6 @@ internal sealed class DictionaryFlowPanel : FlowLayoutPanel
         SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint, true);
     }
 
-    internal void ScrollToOffset(int offset)
-    {
-        int maximum = Math.Max(0, VerticalScroll.Maximum - VerticalScroll.LargeChange + 1);
-        AutoScrollPosition = new Point(0, Math.Clamp(offset, 0, maximum));
-    }
-
-    internal int ScrollOffset => -AutoScrollPosition.Y;
 }
 
 internal sealed class DictionarySearchBox : TextBox

@@ -7,6 +7,7 @@ internal sealed class FullForm : Form, IMessageFilter
     private readonly TableLayoutPanel root = new(), body = new();
     private readonly FlowLayoutPanel toolbar = new(), sidebar = new();
     private readonly DictionaryFlowPanel content = new();
+    private readonly DictionaryViewport contentViewport, sidebarViewport;
     private readonly RoundedPanel contentCard = new();
     private readonly Panel hero = new(), header = new();
     private readonly RoundedPanel searchFrame = new();
@@ -196,10 +197,9 @@ internal sealed class FullForm : Form, IMessageFilter
         body.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         foreach (var flow in new FlowLayoutPanel[] { content, sidebar })
         {
-            flow.Dock = DockStyle.Fill;
             flow.FlowDirection = FlowDirection.TopDown;
             flow.WrapContents = false;
-            flow.AutoScroll = true;
+            flow.AutoScroll = false;
             flow.Padding = new Padding(22);
             flow.Margin = new Padding(0, 0, 12, 0);
         }
@@ -207,10 +207,11 @@ internal sealed class FullForm : Form, IMessageFilter
         contentCard.Padding = new Padding(1);
         contentCard.Margin = new Padding(0, 0, 12, 0);
         content.Margin = Padding.Empty;
-        contentCard.Controls.Add(content);
-        sidebar.Margin = new Padding(0);
+        contentViewport = new DictionaryViewport(content) { Dock = DockStyle.Fill };
+        sidebarViewport = new DictionaryViewport(sidebar) { Dock = DockStyle.Fill, Margin = Padding.Empty };
+        contentCard.Controls.Add(contentViewport);
         body.Controls.Add(contentCard, 0, 0);
-        body.Controls.Add(sidebar, 1, 0);
+        body.Controls.Add(sidebarViewport, 1, 0);
         root.Controls.Add(body, 0, 3);
         footer.Text = "Wordwell  ·  English definitions from Princeton WordNet";
         footer.Font = WordwellFonts.Get("Segoe UI", 9);
@@ -248,7 +249,8 @@ internal sealed class FullForm : Form, IMessageFilter
         content.BackColor = colors.Paper;
         contentCard.BackColor = colors.Paper;
         contentCard.BorderColor = colors.Line;
-        sidebar.BackColor = colors.Background;
+        contentViewport.SetPalette(colors);
+        sidebarViewport.SetPalette(colors, true);
         searchFrame.BackColor = colors.Paper;
         searchFrame.BorderColor = colors.Line;
         searchGlyph.BackColor = colors.Paper;
@@ -354,26 +356,32 @@ internal sealed class FullForm : Form, IMessageFilter
         ShowInTaskbar = false;
         Show();
         Application.DoEvents();
-        ShowWord("run");
+        ShowWord("break");
         senseLimit = int.MaxValue;
         Render();
         Application.DoEvents();
-        bool scrollable = content.VerticalScroll.Visible;
-        content.ScrollToOffset(300);
+        bool scrollable = contentViewport.MaximumOffset > 0;
+        bool wheelWorks = RouteWheel(-120, contentViewport.PointToScreen(new Point(20, 20))) &&
+            contentViewport.ScrollOffset > 0;
+        contentViewport.TestScrollBarKey(Keys.Home);
+        contentViewport.TestScrollBarKey(Keys.End);
+        bool endVisible = contentViewport.ScrollOffset == contentViewport.MaximumOffset && contentViewport.LastItemVisible;
+        contentViewport.TestScrollBarKey(Keys.Home);
+        contentViewport.ScrollToOffset(300);
         Application.DoEvents();
-        int before = content.ScrollOffset;
+        int before = contentViewport.ScrollOffset;
         Render();
         Application.DoEvents();
-        bool preserved = before > 0 && content.ScrollOffset == before;
+        bool preserved = before > 0 && contentViewport.ScrollOffset == before;
         ShowWord("niche");
-        bool reset = content.ScrollOffset == 0;
+        bool reset = contentViewport.ScrollOffset == 0;
         search.Text = "run";
         var matches = dictionary.Suggest("run");
         bool down = search.TestNavigationKey(Keys.Down);
         bool enter = search.TestNavigationKey(Keys.Enter);
         bool chosen = matches.Length > 1 && TestCurrent(matches[1]);
         Hide();
-        return scrollable && preserved && reset && down && enter && chosen;
+        return scrollable && wheelWorks && endVisible && preserved && reset && down && enter && chosen;
     }
 
     internal void RenderLongPreview(string file)
@@ -398,7 +406,7 @@ internal sealed class FullForm : Form, IMessageFilter
             bitmap.Save(target, System.Drawing.Imaging.ImageFormat.Png);
         }
         Capture(file);
-        content.ScrollToOffset(700);
+        contentViewport.ScrollToOffset(700);
         Application.DoEvents();
         Capture(Path.ChangeExtension(file, "scrolled.png"));
         Hide();
@@ -513,9 +521,9 @@ internal sealed class FullForm : Form, IMessageFilter
             suggestionChosen = true;
             return true;
         }
-        if (key is Keys.PageDown or Keys.PageUp && content.VerticalScroll.Visible)
+        if (key is Keys.PageDown or Keys.PageUp && contentViewport.MaximumOffset > 0)
         {
-            content.ScrollToOffset(content.ScrollOffset + (key == Keys.PageDown ? 1 : -1) * content.ClientSize.Height * 4 / 5);
+            contentViewport.ScrollToOffset(contentViewport.ScrollOffset + (key == Keys.PageDown ? 1 : -1) * contentViewport.ClientSize.Height * 4 / 5);
             return true;
         }
         return false;
@@ -524,18 +532,25 @@ internal sealed class FullForm : Form, IMessageFilter
     public bool PreFilterMessage(ref Message message)
     {
         const int mouseWheel = 0x020A;
-        if (message.Msg != mouseWheel || !Visible || !ContainsFocus ||
-            !content.VerticalScroll.Visible ||
-            !content.RectangleToScreen(content.ClientRectangle).Contains(Cursor.Position)) return false;
+        if (message.Msg != mouseWheel || !Visible || !ContainsFocus) return false;
         int delta = unchecked((short)((long)message.WParam >> 16));
+        return RouteWheel(delta, Cursor.Position);
+    }
+
+    private bool RouteWheel(int delta, Point position)
+    {
+        DictionaryViewport? target =
+            contentViewport.RectangleToScreen(contentViewport.ClientRectangle).Contains(position) ? contentViewport :
+            sidebarViewport.RectangleToScreen(sidebarViewport.ClientRectangle).Contains(position) ? sidebarViewport : null;
+        if (target == null || target.MaximumOffset == 0) return false;
         wheelRemainder += delta;
         int notches = wheelRemainder / 120;
         wheelRemainder %= 120;
         int lines = SystemInformation.MouseWheelScrollLines;
         if (notches != 0 && lines != 0)
         {
-            int distance = lines < 0 ? content.ClientSize.Height * 4 / 5 : lines * Font.Height;
-            content.ScrollToOffset(content.ScrollOffset - notches * distance);
+            int distance = lines < 0 ? target.ClientSize.Height * 4 / 5 : lines * Font.Height;
+            target.ScrollToOffset(target.ScrollOffset - notches * distance);
         }
         return true;
     }
@@ -544,9 +559,9 @@ internal sealed class FullForm : Form, IMessageFilter
     {
         if (!initialized) return;
         string nextView = mode + ":" + (mode == "word" ? word : mode == "browse" ? letter : "");
-        int offset = renderedView == nextView ? content.ScrollOffset : 0;
+        int offset = renderedView == nextView ? contentViewport.ScrollOffset : 0;
         renderedView = nextView;
-        content.ScrollToOffset(0);
+        contentViewport.ScrollToOffset(0);
         content.SuspendLayout();
         sidebar.SuspendLayout();
         try { RenderCore(); }
@@ -555,7 +570,9 @@ internal sealed class FullForm : Form, IMessageFilter
             content.ResumeLayout(true);
             sidebar.ResumeLayout(true);
             content.PerformLayout();
-            content.ScrollToOffset(offset);
+            contentViewport.RefreshExtent();
+            sidebarViewport.RefreshExtent();
+            contentViewport.ScrollToOffset(offset);
             content.Invalidate(true);
             sidebar.Invalidate(true);
         }

@@ -99,6 +99,19 @@ internal sealed class MiniForm : Form
         suggestions.Dock = DockStyle.Fill;
         suggestions.BorderStyle = BorderStyle.FixedSingle;
         suggestions.Font = new Font("Segoe UI", 11);
+        suggestions.DrawMode = DrawMode.OwnerDrawFixed;
+        suggestions.ItemHeight = 26;
+        suggestions.DrawItem += (_, e) => {
+            if (e.Index < 0) return;
+            var p = Palette.For(dark);
+            bool selected = (e.State & DrawItemState.Selected) != 0;
+            using var fill = new SolidBrush(selected ? p.Highlight : p.Paper);
+            e.Graphics.FillRectangle(fill, e.Bounds);
+            TextRenderer.DrawText(e.Graphics, suggestions.Items[e.Index]?.ToString(), suggestions.Font,
+                new Rectangle(e.Bounds.X + 8, e.Bounds.Y, e.Bounds.Width - 10, e.Bounds.Height),
+                selected ? Color.FromArgb(17,17,17) : p.Ink,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+        };
         suggestions.IntegralHeight = false;
         suggestions.AccessibleName = "Suggested words";
         suggestions.MouseClick += (_, _) => { if (suggestions.SelectedItem is string word) Choose(word); };
@@ -228,10 +241,10 @@ internal sealed class MiniForm : Form
     {
         suggestions.BeginUpdate();
         suggestions.Items.Clear();
-        suggestions.Items.AddRange(words);
+        suggestions.Items.AddRange(words.Take(5).ToArray());
         if (words.Length > 0) suggestions.SelectedIndex = 0;
         suggestions.EndUpdate();
-        layout.RowStyles[2].Height = words.Length > 0 ? Math.Min(5, words.Length) * 22 + 4 : 0;
+        layout.RowStyles[2].Height = words.Length > 0 ? Math.Min(5, words.Length) * suggestions.ItemHeight + 5 : 0;
     }
 
     private void SearchChanged()

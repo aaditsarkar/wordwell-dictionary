@@ -22,6 +22,8 @@ internal static class Native
     internal static extern bool IsWindow(IntPtr hWnd);
     [DllImport("user32.dll")]
     internal static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+    internal static void SetRedraw(IntPtr hwnd, bool enabled) =>
+        SendMessage(hwnd, 0x000B, enabled ? (IntPtr)1 : IntPtr.Zero, IntPtr.Zero);
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
     internal static void SetCaptionTheme(IntPtr hwnd, bool dark)

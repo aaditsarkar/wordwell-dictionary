@@ -23,6 +23,7 @@ internal sealed class FullForm : Form
     private int limit = 50, senseLimit = 6;
     private bool changing, initialized;
     private bool renderingPreview;
+    private (Palette Colors, int Width)? sidebarStamp;
     private readonly string dayWord;
     public event Action? QuickRequested;
 
@@ -134,12 +135,40 @@ internal sealed class FullForm : Form
             searchButton.Left = searchFrame.Right + 8;
         };
         root.Controls.Add(hero, 0, 1);
-        suggestions.Dock = DockStyle.Fill;
+        suggestions.Dock = DockStyle.None;
         suggestions.IntegralHeight = false;
         suggestions.Font = new Font("Segoe UI", 11);
+        suggestions.BorderStyle = BorderStyle.None;
+        suggestions.DrawMode = DrawMode.OwnerDrawFixed;
+        suggestions.ItemHeight = 28;
+        suggestions.TabStop = false;
+        suggestions.Visible = false;
+        suggestions.DrawItem += (_, e) => {
+            if (e.Index < 0) return;
+            bool selected = (e.State & DrawItemState.Selected) != 0;
+            using var fill = new SolidBrush(selected ? colors.Highlight : colors.Paper);
+            e.Graphics.FillRectangle(fill, e.Bounds);
+            TextRenderer.DrawText(e.Graphics, suggestions.Items[e.Index]?.ToString(), suggestions.Font,
+                new Rectangle(e.Bounds.X + 10, e.Bounds.Y, e.Bounds.Width - 12, e.Bounds.Height),
+                selected ? Color.FromArgb(17,17,17) : colors.Ink,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+        };
         suggestions.AccessibleName = "Suggested words";
         suggestions.MouseClick += (_, _) => { if (suggestions.SelectedItem is string w) ShowWord(w); };
-        root.Controls.Add(suggestions, 0, 2);
+        void HideWhenFocusLeaves()
+        {
+            if (!IsHandleCreated) return;
+            BeginInvoke(() => {
+                if (!search.Focused && !suggestions.Focused && !searchButton.Focused) HideSuggestions();
+            });
+        }
+        search.Leave += (_, _) => HideWhenFocusLeaves();
+        suggestions.Leave += (_, _) => HideWhenFocusLeaves();
+        Controls.Add(suggestions);
+        suggestions.BringToFront();
+        Deactivate += (_, _) => HideSuggestions();
+        content.MouseDown += (_, _) => HideSuggestions();
+        sidebar.MouseDown += (_, _) => HideSuggestions();
 
         body.Dock = DockStyle.Fill;
         body.ColumnCount = 2;
@@ -166,7 +195,7 @@ internal sealed class FullForm : Form
         footer.TextAlign = ContentAlignment.MiddleLeft;
         root.Controls.Add(footer, 0, 4);
         resizeTimer.Tick += (_, _) => { resizeTimer.Stop(); if (initialized) Render(); };
-        Resize += (_, _) => { if (initialized) { resizeTimer.Stop(); resizeTimer.Start(); } };
+        Resize += (_, _) => { if (initialized) { HideSuggestions(); resizeTimer.Stop(); resizeTimer.Start(); } };
         FormClosing += (_, e) => {
             if (e.CloseReason == CloseReason.UserClosing) { e.Cancel = true; Hide(); }
         };
@@ -319,6 +348,15 @@ internal sealed class FullForm : Form
         using var bitmap = new Bitmap(Width, Height);
         DrawToBitmap(bitmap, new Rectangle(Point.Empty, bitmap.Size));
         bitmap.Save(file, System.Drawing.Imaging.ImageFormat.Png);
+        search.Text = "wim";
+        Application.DoEvents();
+        if (!suggestions.Visible || suggestions.Items.Count == 0 ||
+            Controls.GetChildIndex(suggestions) >= Controls.GetChildIndex(root) ||
+            suggestions.Width != searchFrame.Width)
+            throw new InvalidOperationException("Suggestion overlay is not visible above the app content.");
+        using var overlay = new Bitmap(Width, Height);
+        DrawToBitmap(overlay, new Rectangle(Point.Empty, overlay.Size));
+        overlay.Save(Path.ChangeExtension(file, "suggestions.png"), System.Drawing.Imaging.ImageFormat.Png);
         Hide();
     }
 
@@ -334,15 +372,19 @@ internal sealed class FullForm : Form
         if (changing) return;
         var matches = dictionary.Suggest(search.Text.Trim().ToLowerInvariant());
         suggestions.Items.Clear();
-        suggestions.Items.AddRange(matches);
+        suggestions.Items.AddRange(matches.Take(5).ToArray());
         if (matches.Length == 0) { HideSuggestions(); return; }
         suggestions.SelectedIndex = 0;
-        root.RowStyles[2].Height = Math.Min(5, matches.Length) * 23 + 5;
+        if (!IsHandleCreated) return;
+        var origin = PointToClient(searchFrame.PointToScreen(new Point(0, searchFrame.Height + 3)));
+        suggestions.Bounds = new Rectangle(origin, new Size(searchFrame.Width, suggestions.Items.Count * suggestions.ItemHeight + 2));
+        suggestions.Visible = true;
+        suggestions.BringToFront();
     }
 
     private void HideSuggestions()
     {
-        root.RowStyles[2].Height = 0;
+        suggestions.Visible = false;
         suggestions.Items.Clear();
     }
 
@@ -363,7 +405,7 @@ internal sealed class FullForm : Form
     {
         if (keyData == (Keys.Control | Keys.L)) { search.Focus(); search.SelectAll(); return true; }
         if (keyData == Keys.Enter && search.Focused) { Submit(); return true; }
-        if (keyData == Keys.Escape && root.RowStyles[2].Height > 0) { HideSuggestions(); return true; }
+        if (keyData == Keys.Escape && suggestions.Visible) { HideSuggestions(); return true; }
         if ((keyData == Keys.Down || keyData == Keys.Up) && search.Focused && suggestions.Items.Count > 0)
         {
             suggestions.SelectedIndex = Math.Clamp(suggestions.SelectedIndex + (keyData == Keys.Down ? 1 : -1), 0, suggestions.Items.Count - 1);
@@ -375,8 +417,25 @@ internal sealed class FullForm : Form
     private void Render()
     {
         if (!initialized) return;
+        // Avoid painting partially rebuilt controls while changing entries or browsing.
+        bool freezeContent = content.IsHandleCreated, freezeSidebar = sidebar.IsHandleCreated;
+        if (freezeContent) Native.SetRedraw(content.Handle, false);
+        if (freezeSidebar) Native.SetRedraw(sidebar.Handle, false);
+        content.SuspendLayout();
+        sidebar.SuspendLayout();
+        try { RenderCore(); }
+        finally
+        {
+            content.ResumeLayout(true);
+            sidebar.ResumeLayout(true);
+            if (freezeContent) { Native.SetRedraw(content.Handle, true); content.Invalidate(true); }
+            if (freezeSidebar) { Native.SetRedraw(sidebar.Handle, true); sidebar.Invalidate(true); }
+        }
+    }
+
+    private void RenderCore()
+    {
         ClearFlow(content);
-        ClearFlow(sidebar);
         savedNav.Text = "Saved (" + settings.Saved.Count + ")";
         dictionaryNav.ButtonBorder = mode == "saved" ? colors.Line : colors.Highlight;
         savedNav.ButtonBorder = mode == "saved" ? colors.Highlight : colors.Line;
@@ -406,7 +465,13 @@ internal sealed class FullForm : Form
             AddLabel(content, "No exact match", new Font("Georgia", 26), colors.Ink, ContentWidth);
             AddLabel(content, "Try another spelling.", new Font("Segoe UI", 11), colors.Muted, ContentWidth);
         }
-        RenderSidebar();
+        var stamp = (colors, SideWidth);
+        if (sidebarStamp != stamp)
+        {
+            ClearFlow(sidebar);
+            RenderSidebar();
+            sidebarStamp = stamp;
+        }
     }
 
     private void RenderWord()
@@ -452,6 +517,7 @@ internal sealed class FullForm : Form
         {
             var b = AddButton(content, w + "  →", () => ShowWord(w), ContentWidth);
             b.Height = 30;
+            b.LeftAligned = true;
             b.Margin = new Padding(0, 0, 0, 3);
         }
     }

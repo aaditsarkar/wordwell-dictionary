@@ -7,7 +7,7 @@
     <Nullable>enable</Nullable>
     <AssemblyName>Wordwell</AssemblyName>
     <RootNamespace>WordwellDesktop</RootNamespace>
-    <Version>1.4.0</Version>
+    <Version>1.4.1</Version>
     <ApplicationIcon>wordwell.ico</ApplicationIcon>
     <PublishSingleFile>true</PublishSingleFile>
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>

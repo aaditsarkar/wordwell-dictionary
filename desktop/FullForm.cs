@@ -1,19 +1,20 @@
 namespace WordwellDesktop;
 
-internal sealed class FullForm : Form
+internal sealed class FullForm : Form, IMessageFilter
 {
     private readonly DictionaryStore dictionary;
     private readonly DesktopSettings settings;
     private readonly TableLayoutPanel root = new(), body = new();
     private readonly FlowLayoutPanel toolbar = new(), sidebar = new();
-    private readonly CardFlowPanel content = new();
+    private readonly DictionaryFlowPanel content = new();
+    private readonly RoundedPanel contentCard = new();
     private readonly Panel hero = new(), header = new();
     private readonly RoundedPanel searchFrame = new();
     private readonly SearchGlyph searchGlyph = new();
     private readonly BrandMark mark = new();
     private readonly Label brand = new(), title = new(), titleAccent = new(), subtitle = new(), footer = new();
     private readonly Panel titleLine = new();
-    private readonly TextBox search = new();
+    private readonly DictionarySearchBox search = new();
     private readonly ListBox suggestions = new();
     private readonly ContextMenuStrip themeMenu = new();
     private readonly ActionButton dictionaryNav = new(), savedNav = new(), quick = new(), searchButton = new(), theme = new();
@@ -22,6 +23,9 @@ internal sealed class FullForm : Form
     private string mode = "word", word = "eloquent", letter = "a";
     private int limit = 50, senseLimit = 6;
     private bool changing, initialized;
+    private bool suggestionChosen;
+    private string renderedView = "";
+    private int wheelRemainder;
     private bool renderingPreview;
     private (Palette Colors, int Width)? sidebarStamp;
     private readonly string dayWord;
@@ -133,6 +137,7 @@ internal sealed class FullForm : Form
         searchGlyph.Dock = DockStyle.Left;
         searchFrame.Controls.Add(searchGlyph);
         search.TextChanged += (_, _) => SearchChanged();
+        search.HandleNavigation = HandleSearchNavigation;
         search.Enter += (_, _) => { searchFrame.BorderColor = colors.Highlight; searchFrame.Invalidate(); };
         search.Leave += (_, _) => { searchFrame.BorderColor = colors.Line; searchFrame.Invalidate(); };
         searchButton.Text = "Search";
@@ -165,7 +170,9 @@ internal sealed class FullForm : Form
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
         };
         suggestions.AccessibleName = "Suggested words";
-        suggestions.MouseClick += (_, _) => { if (suggestions.SelectedItem is string w) ShowWord(w); };
+        suggestions.MouseClick += (_, _) => {
+            if (suggestions.SelectedItem is string w) { ShowWord(w); search.Focus(); }
+        };
         void HideWhenFocusLeaves()
         {
             if (!IsHandleCreated) return;
@@ -187,7 +194,7 @@ internal sealed class FullForm : Form
         body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 69));
         body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 31));
         body.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        foreach (var flow in new[] { content, sidebar })
+        foreach (var flow in new FlowLayoutPanel[] { content, sidebar })
         {
             flow.Dock = DockStyle.Fill;
             flow.FlowDirection = FlowDirection.TopDown;
@@ -196,8 +203,13 @@ internal sealed class FullForm : Form
             flow.Padding = new Padding(22);
             flow.Margin = new Padding(0, 0, 12, 0);
         }
+        contentCard.Dock = DockStyle.Fill;
+        contentCard.Padding = new Padding(1);
+        contentCard.Margin = new Padding(0, 0, 12, 0);
+        content.Margin = Padding.Empty;
+        contentCard.Controls.Add(content);
         sidebar.Margin = new Padding(0);
-        body.Controls.Add(content, 0, 0);
+        body.Controls.Add(contentCard, 0, 0);
         body.Controls.Add(sidebar, 1, 0);
         root.Controls.Add(body, 0, 3);
         footer.Text = "Wordwell  ·  English definitions from Princeton WordNet";
@@ -217,6 +229,7 @@ internal sealed class FullForm : Form
         initialized = true;
         ApplyTheme();
         Render();
+        Application.AddMessageFilter(this);
     }
 
     private void ApplyTheme()
@@ -233,7 +246,8 @@ internal sealed class FullForm : Form
         foreach (Control c in new Control[] { search, suggestions })
         { c.BackColor = colors.Paper; c.ForeColor = colors.Ink; }
         content.BackColor = colors.Paper;
-        content.BorderColor = colors.Line;
+        contentCard.BackColor = colors.Paper;
+        contentCard.BorderColor = colors.Line;
         sidebar.BackColor = colors.Background;
         searchFrame.BackColor = colors.Paper;
         searchFrame.BorderColor = colors.Line;
@@ -312,6 +326,7 @@ internal sealed class FullForm : Form
         search.SelectionStart = search.TextLength;
         changing = false;
         HideSuggestions();
+        renderedView = "";
         Render();
     }
 
@@ -330,6 +345,64 @@ internal sealed class FullForm : Form
 
     internal bool TestCurrent(string expected) =>
         mode == "word" && word == expected && content.Controls.Count > 4;
+
+    internal bool TestScrollingAndKeys()
+    {
+        renderingPreview = true;
+        StartPosition = FormStartPosition.Manual;
+        Location = new Point(-10000, -10000);
+        ShowInTaskbar = false;
+        Show();
+        Application.DoEvents();
+        ShowWord("run");
+        senseLimit = int.MaxValue;
+        Render();
+        Application.DoEvents();
+        bool scrollable = content.VerticalScroll.Visible;
+        content.ScrollToOffset(300);
+        Application.DoEvents();
+        int before = content.ScrollOffset;
+        Render();
+        Application.DoEvents();
+        bool preserved = before > 0 && content.ScrollOffset == before;
+        ShowWord("niche");
+        bool reset = content.ScrollOffset == 0;
+        search.Text = "run";
+        var matches = dictionary.Suggest("run");
+        bool down = search.TestNavigationKey(Keys.Down);
+        bool enter = search.TestNavigationKey(Keys.Enter);
+        bool chosen = matches.Length > 1 && TestCurrent(matches[1]);
+        Hide();
+        return scrollable && preserved && reset && down && enter && chosen;
+    }
+
+    internal void RenderLongPreview(string file)
+    {
+        renderingPreview = true;
+        StartPosition = FormStartPosition.Manual;
+        Location = new Point(-10000, -10000);
+        ShowInTaskbar = false;
+        Show();
+        Application.DoEvents();
+        ShowWord("run");
+        senseLimit = int.MaxValue;
+        Render();
+        Application.DoEvents();
+        void Capture(string target)
+        {
+            using var bitmap = new Bitmap(Width, Height);
+            using var graphics = Graphics.FromImage(bitmap);
+            var dc = graphics.GetHdc();
+            try { if (!Native.PrintWindow(Handle, dc, 2)) throw new InvalidOperationException("Could not capture the entry."); }
+            finally { graphics.ReleaseHdc(dc); }
+            bitmap.Save(target, System.Drawing.Imaging.ImageFormat.Png);
+        }
+        Capture(file);
+        content.ScrollToOffset(700);
+        Application.DoEvents();
+        Capture(Path.ChangeExtension(file, "scrolled.png"));
+        Hide();
+    }
 
     internal bool TestNavigation()
     {
@@ -386,6 +459,7 @@ internal sealed class FullForm : Form
     private void SearchChanged()
     {
         if (changing) return;
+        suggestionChosen = false;
         var matches = dictionary.Suggest(search.Text.Trim().ToLowerInvariant());
         suggestions.Items.Clear();
         suggestions.Items.AddRange(matches.Take(5).ToArray());
@@ -402,12 +476,14 @@ internal sealed class FullForm : Form
     {
         suggestions.Visible = false;
         suggestions.Items.Clear();
+        suggestionChosen = false;
     }
 
     private void Submit()
     {
         var query = search.Text.Trim().ToLowerInvariant();
-        if (dictionary.Contains(query)) ShowWord(query);
+        if (suggestionChosen && suggestions.SelectedItem is string chosen) ShowWord(chosen);
+        else if (dictionary.Contains(query)) ShowWord(query);
         else if (suggestions.SelectedItem is string selected) ShowWord(selected);
         else if (query.Length > 0)
         {
@@ -420,23 +496,57 @@ internal sealed class FullForm : Form
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
     {
         if (keyData == (Keys.Control | Keys.L)) { search.Focus(); search.SelectAll(); return true; }
-        if (keyData == Keys.Enter && search.Focused) { Submit(); return true; }
         if (keyData == Keys.Escape && suggestions.Visible) { HideSuggestions(); return true; }
-        if ((keyData == Keys.Down || keyData == Keys.Up) && search.Focused && suggestions.Items.Count > 0)
+        return base.ProcessCmdKey(ref msg, keyData);
+    }
+
+    private bool HandleSearchNavigation(Keys key)
+    {
+        if (key == Keys.Enter) { Submit(); return true; }
+        if (key == Keys.Escape && suggestions.Visible) { HideSuggestions(); return true; }
+        if (suggestions.Visible && suggestions.Items.Count > 0 &&
+            key is Keys.Down or Keys.Up or Keys.PageDown or Keys.PageUp)
         {
-            suggestions.SelectedIndex = Math.Clamp(suggestions.SelectedIndex + (keyData == Keys.Down ? 1 : -1), 0, suggestions.Items.Count - 1);
+            int step = key is Keys.PageDown or Keys.PageUp ? 5 : 1;
+            if (key is Keys.Up or Keys.PageUp) step = -step;
+            suggestions.SelectedIndex = Math.Clamp(suggestions.SelectedIndex + step, 0, suggestions.Items.Count - 1);
+            suggestionChosen = true;
             return true;
         }
-        return base.ProcessCmdKey(ref msg, keyData);
+        if (key is Keys.PageDown or Keys.PageUp && content.VerticalScroll.Visible)
+        {
+            content.ScrollToOffset(content.ScrollOffset + (key == Keys.PageDown ? 1 : -1) * content.ClientSize.Height * 4 / 5);
+            return true;
+        }
+        return false;
+    }
+
+    public bool PreFilterMessage(ref Message message)
+    {
+        const int mouseWheel = 0x020A;
+        if (message.Msg != mouseWheel || !Visible || !ContainsFocus ||
+            !content.VerticalScroll.Visible ||
+            !content.RectangleToScreen(content.ClientRectangle).Contains(Cursor.Position)) return false;
+        int delta = unchecked((short)((long)message.WParam >> 16));
+        wheelRemainder += delta;
+        int notches = wheelRemainder / 120;
+        wheelRemainder %= 120;
+        int lines = SystemInformation.MouseWheelScrollLines;
+        if (notches != 0 && lines != 0)
+        {
+            int distance = lines < 0 ? content.ClientSize.Height * 4 / 5 : lines * Font.Height;
+            content.ScrollToOffset(content.ScrollOffset - notches * distance);
+        }
+        return true;
     }
 
     private void Render()
     {
         if (!initialized) return;
-        // Avoid painting partially rebuilt controls while changing entries or browsing.
-        bool freezeContent = content.IsHandleCreated, freezeSidebar = sidebar.IsHandleCreated;
-        if (freezeContent) Native.SetRedraw(content.Handle, false);
-        if (freezeSidebar) Native.SetRedraw(sidebar.Handle, false);
+        string nextView = mode + ":" + (mode == "word" ? word : mode == "browse" ? letter : "");
+        int offset = renderedView == nextView ? content.ScrollOffset : 0;
+        renderedView = nextView;
+        content.ScrollToOffset(0);
         content.SuspendLayout();
         sidebar.SuspendLayout();
         try { RenderCore(); }
@@ -444,8 +554,10 @@ internal sealed class FullForm : Form
         {
             content.ResumeLayout(true);
             sidebar.ResumeLayout(true);
-            if (freezeContent) { Native.SetRedraw(content.Handle, true); content.Invalidate(true); }
-            if (freezeSidebar) { Native.SetRedraw(sidebar.Handle, true); sidebar.Invalidate(true); }
+            content.PerformLayout();
+            content.ScrollToOffset(offset);
+            content.Invalidate(true);
+            sidebar.Invalidate(true);
         }
     }
 
@@ -614,7 +726,7 @@ internal sealed class FullForm : Form
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing) { resizeTimer.Dispose(); themeMenu.Dispose(); }
+        if (disposing) { Application.RemoveMessageFilter(this); resizeTimer.Dispose(); themeMenu.Dispose(); }
         base.Dispose(disposing);
     }
 }

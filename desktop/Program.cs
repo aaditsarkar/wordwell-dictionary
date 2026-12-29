@@ -11,6 +11,16 @@ internal static class Program
     static void Main(string[] args)
     {
         ApplicationConfiguration.Initialize();
+        if (args.Length == 2 && args[0] == "--layout-preview")
+        {
+            try
+            {
+                using var full = new FullForm(new DictionaryStore(), new DesktopSettings { Theme = "Dark" });
+                full.RenderLongPreview(args[1]);
+            }
+            catch (Exception ex) { File.WriteAllText(args[1] + ".error.txt", ex.ToString()); Environment.ExitCode = 1; }
+            return;
+        }
         if (args.Length == 2 && args[0] == "--render-test")
         {
             try
@@ -49,11 +59,14 @@ internal static class Program
                 full.OpenQuery("resilient");
                 bool expanded = full.TestCurrent("resilient");
                 bool navigation = full.TestNavigation();
+                bool scrollingAndKeys = full.TestScrollingAndKeys();
                 bool shortcutRoundTrip = HotkeySpec.Parse(HotkeySpec.Default.Serialize()) == HotkeySpec.Default &&
                     HotkeySpec.Parse("0:87") == null;
                 using var picker = new ShortcutDialog(HotkeySpec.Default, true);
                 bool pickerDefault = picker.Choice == HotkeySpec.Default;
-                File.WriteAllText(args[1], JsonSerializer.Serialize(new { lookup, suggest, registered, windowsError, fallback, fallbackError, dispatched, preview, expandEvent, expanded, navigation, shortcutRoundTrip, pickerDefault }));
+                File.WriteAllText(args[1], JsonSerializer.Serialize(new { lookup, suggest, registered, windowsError, fallback, fallbackError, dispatched, preview, expandEvent, expanded, navigation, scrollingAndKeys, shortcutRoundTrip, pickerDefault }));
+                if (!(lookup && suggest && dispatched && preview && expandEvent && expanded && navigation && scrollingAndKeys && shortcutRoundTrip && pickerDefault))
+                    Environment.ExitCode = 1;
             }
             catch (Exception ex) { File.WriteAllText(args[1], ex.ToString()); Environment.ExitCode = 1; }
             return;

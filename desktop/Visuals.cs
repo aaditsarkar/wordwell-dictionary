@@ -61,6 +61,38 @@ internal sealed class CardFlowPanel : FlowLayoutPanel
     }
 }
 
+internal sealed class DictionaryFlowPanel : FlowLayoutPanel
+{
+    internal DictionaryFlowPanel()
+    {
+        SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint, true);
+    }
+
+    internal void ScrollToOffset(int offset)
+    {
+        int maximum = Math.Max(0, VerticalScroll.Maximum - VerticalScroll.LargeChange + 1);
+        AutoScrollPosition = new Point(0, Math.Clamp(offset, 0, maximum));
+    }
+
+    internal int ScrollOffset => -AutoScrollPosition.Y;
+}
+
+internal sealed class DictionarySearchBox : TextBox
+{
+    internal Func<Keys, bool>? HandleNavigation;
+    internal bool TestNavigationKey(Keys key)
+    {
+        var message = Message.Create(Handle, 0x0100, (IntPtr)(int)key, IntPtr.Zero);
+        return PreProcessMessage(ref message);
+    }
+    protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+    {
+        if (keyData is Keys.Up or Keys.Down or Keys.Enter or Keys.Escape or Keys.PageUp or Keys.PageDown)
+            if (HandleNavigation?.Invoke(keyData) == true) return true;
+        return base.ProcessCmdKey(ref msg, keyData);
+    }
+}
+
 internal sealed class BrandMark : Control
 {
     public BrandMark() { Size = new Size(32, 32); TabStop = false; }
